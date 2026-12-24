@@ -1,0 +1,432 @@
+namespace machine
+
+// BM-32. Flat little-endian memory, unprivileged RV32I and integer M.
+// A cartridge can only see this array and the virtual device interface.
+const VRAM:u64=0xf00000
+const IO:u64=0xf0fa00
+const MEM_SIZE:u64=16777216
+struct Computer {
+    sfx:[u32;16]=[0u32;16], sfx_count:u64=0,
+    ram:Vec<u8>=[], rom:Vec<u8>=[], external:Vec<u8>=[], data:Vec<u8>=[],
+    lab:bool=false, doom:bool=false, builtin:bool=false, doomrom:Vec<u8>=[], wad:Vec<u8>=[], heads:[u32;4096]=[0u32;4096], err:str="",
+    reg:[u32;32]=[0u32;32], pc:u32=65536, ticks:u64=0, frames:u64=0,
+    fault:u64=0, op:u32=0, last:u32=0, page:u64=0, focus:u64=10,
+    dirty:u64=0, stores:u64=0
+}
+fn unhex(v:u8)->u8 {if v>=65 {v-55} else {v-48}}
+fn load_machine(mut m:Computer) {
+    let hexdata=rom_hex()
+    m.rom.resize_u8(hexdata.len()/2,0)
+    for i in 0..m.rom.len() {m.rom[i]=unhex(hexdata.byte(i*2))*16+unhex(hexdata.byte(i*2+1))}
+}
+fn rd32(b:[u8],a:u64)->u32 {
+    b[a].to_u32() | (b[a+1].to_u32()<<8u32) | (b[a+2].to_u32()<<16u32) | (b[a+3].to_u32()<<24u32)
+}
+fn wr32(mut b:[u8],a:u64,v:u32) {
+    b[a]=v.to_u8();b[a+1]=(v>>8u32).to_u8()
+    b[a+2]=(v>>16u32).to_u8();b[a+3]=(v>>24u32).to_u8()
+}
+fn rv_reset(mut m:Computer,game:u64) {
+    if m.rom.len()==0 {load_machine(mut m)}
+    m.ram.resize_u8(0,0)
+    m.ram.resize_u8(MEM_SIZE,0)
+    m.sfx_count=0;m.pc=65536;m.ticks=0;m.frames=0;m.op=0;m.fault=0;m.last=0;m.stores=0;m.dirty=0
+    m.reg=[0u32;32]
+    m.reg[2]=0xeffff0
+    m.doom=game==5;m.builtin=game!=6;m.err=""
+    if m.doom {
+        if m.doomrom.len()<4 || m.doomrom.len()>0x2f0000 {m.fault=5;m.err="Missing DOOM.rv32";return}
+        if !prepare_iwad(mut m) {m.fault=20;m.err="Invalid IWAD directory or missing E1M1 / MAP01";return}
+        for i in 0..m.doomrom.len() {m.ram[65536+i]=m.doomrom[i]}
+    } else if game==6 {
+        if m.external.len()==0 || m.external.len()>0xdf0000 {m.fault=5;return}
+        for i in 0..m.external.len() {m.ram[65536+i]=m.external[i]}
+    } else {
+        m.reg[10]=VRAM.to_u32()
+        for i in 0..m.rom.len() {m.ram[65536+i]=m.rom[i]}
+    }
+    wr32(mut m.ram,IO+4,game.to_u32())
+}
+fn rv_call(mut m:Computer) {
+    let id=m.reg[17]
+    if id==0 {m.frames+=1;return}
+    if m.doom && id>=16 {doom_device(mut m,id);return}
+    if id==3 {
+        let to=m.reg[10].to_u64()
+        let from=m.reg[11].to_u64()
+        let size=m.reg[12].to_u64()
+        if to+size>MEM_SIZE || size>1048576 {m.reg[10]=0;return}
+        if m.doom {
+            if from+size>m.wad.len() {m.reg[10]=0;return}
+            for i in 0..size {m.ram[to+i]=m.wad[from+i]}
+        } else {
+            if from+size>m.data.len() {m.reg[10]=0;return}
+            for i in 0..size {m.ram[to+i]=m.data[from+i]}
+        }
+        m.reg[10]=size.to_u32()
+        m.stores+=size
+        return
+    }
+    if id!=1 && id!=2 {m.fault=4;return}
+    let dst=m.reg[10].to_u64()
+    let src=m.reg[11].to_u64()
+    let n=m.reg[12].to_u64()
+    if dst+n>MEM_SIZE || (id==1 && src+n>MEM_SIZE) {m.fault=2;return}
+    if id==2 {
+        for i in 0..n {m.ram[dst+i]=src.to_u8()}
+    } else if src<dst {
+        for j in 0..n {let i=n-1-j;m.ram[dst+i]=m.ram[src+i]}
+    } else {
+        for i in 0..n {m.ram[dst+i]=m.ram[src+i]}
+    }
+    m.stores+=n
+    if dst<IO && dst+n>VRAM {m.dirty+=1}
+}
+@overflow(wrap)
+fn rv_mul(a:u32,b:u32,f:u32)->u32 {
+    let x=a.to_i32().to_i64()
+    let y=b.to_i32().to_i64()
+    match f {
+        0=>a*b
+        1=>((x*y)>>32i64).to_u32()
+        2=>((x*b.to_i64())>>32i64).to_u32()
+        3=>((a.to_u64()*b.to_u64())>>32u64).to_u32()
+        4=>if b==0 {0xffffffff} else {(x/y).to_u32()}
+        5=>if b==0 {0xffffffff} else {a/b}
+        6=>if b==0 {a} else {(x%y).to_u32()}
+        _=>if b==0 {a} else {a%b}
+    }
+}
+fn boolword(v:bool)->u32 {if v {1} else {0}}
+@overflow(wrap)
+fn sext(n:u32,b:u32)->u32 {((n ^ b)-b)}
+// The linker resolves guest service calls to these four device addresses.
+// Returning through ra preserves the ordinary RV32 calling convention.
+// External cartridges keep the full address space and the existing ECALL ABI.
+fn vector_call(mut m:Computer)->bool {
+    let pc=m.pc
+    m.last=pc
+    m.pc=m.reg[1]
+    m.ticks+=1
+    if pc==0xff0000 {
+        let id=m.reg[10]
+        for i in 0..7u64 {m.reg[10+i]=m.reg[11+i]}
+        m.reg[17]=id
+    } else if pc==0xff0004 {m.reg[17]=1}
+    else if pc==0xff0008 {m.reg[17]=2}
+    else {m.fault=6;return true}
+    rv_call(mut m)
+    m.reg[17]==0 || m.fault!=0
+}
+@overflow(wrap)
+fn rv_run(mut m:Computer,budget:u64) {
+    if m.fault!=0 {return}
+    let limit=m.ticks+budget
+    while m.ticks<limit {
+        let pc=m.pc
+        if pc>0xfffffc || (pc&3)!=0 {m.fault=1;return}
+        if pc>=0xff0000 && pc<=0xff000c && m.builtin {
+            if vector_call(mut m) {return}
+            continue
+        }
+        let ins=rd32(m.ram,pc.to_u64())
+        let op=ins&127
+        let rd=((ins>>7u32)&31).to_u64()
+        let f=(ins>>12u32)&7
+        let a=m.reg[((ins>>15u32)&31).to_u64()]
+        let b=m.reg[((ins>>20u32)&31).to_u64()]
+        let hi=ins>>25u32
+        let im=sext(ins>>20u32,0x800)
+        let val=0u32
+        m.op=ins;m.last=pc;m.pc=pc+4;m.ticks+=1
+        match op {
+            0x37=>{val=ins&0xfffff000}
+            0x17=>{val=pc+(ins&0xfffff000)}
+            0x6f=>{
+                let off=((ins>>11u32)&0x100000) | (ins&0xff000) | ((ins>>9u32)&0x800) | ((ins>>20u32)&0x7fe)
+                val=pc+4;m.pc=pc+sext(off,0x100000)
+            }
+            0x67=>{
+                if f!=0 {m.fault=3;return}
+                val=pc+4;m.pc=(a+im)&0xfffffffe
+            }
+            0x63=>{
+                let take=match f {
+                    0=>a==b,1=>a!=b,4=>a.to_i32()<b.to_i32(),5=>a.to_i32()>=b.to_i32(),6=>a<b,7=>a>=b,
+                    _=>{m.fault=3;return}
+                }
+                if take {
+                    let off=((ins>>19u32)&0x1000) | ((ins<<4u32)&0x800) | ((ins>>20u32)&0x7e0) | ((ins>>7u32)&0x1e)
+                    m.pc=pc+sext(off,0x1000)
+                }
+                continue
+            }
+            0x03=>{
+                let x=(a+im).to_u64()
+                if x>=MEM_SIZE {m.fault=2;return}
+                if f==0 || f==4 {
+                    val=m.ram[x].to_u32()
+                    if f==0 {val=sext(val,128)}
+                } else if f==1 || f==5 {
+                    if x+2>MEM_SIZE {m.fault=2;return}
+                    val=m.ram[x].to_u32() | (m.ram[x+1].to_u32()<<8u32)
+                    if f==1 {val=sext(val,32768)}
+                } else if f==2 {
+                    if x+4>MEM_SIZE {m.fault=2;return}
+                    val=rd32(m.ram,x)
+                } else {m.fault=3;return}
+            }
+            0x23=>{
+                let x=(a+sext((hi<<5u32)|rd.to_u32(),0x800)).to_u64()
+                if f>2 {m.fault=3;return}
+                let size=1u64<<f.to_u64()
+                if x+size>MEM_SIZE {m.fault=2;return}
+                if f==2 {wr32(mut m.ram,x,b)} else {
+                    m.ram[x]=b.to_u8()
+                    if f==1 {m.ram[x+1]=(b>>8u32).to_u8()}
+                }
+                m.stores+=size
+                if x<IO && x+size>VRAM {m.dirty+=1}
+                continue
+            }
+            0x0f=>{continue}
+            0x73=>{
+                if ins==0x73 {
+                    rv_call(mut m)
+                    if m.reg[17]==0 || m.fault!=0 {return}
+                    continue
+                }
+                m.fault=if ins==0x100073 {6}else{3}
+                return
+            }
+            _=>{
+                if op!=0x33 && op!=0x13 {m.fault=3;return}
+                let q=if op==0x13 {im}else{b}
+                if op==0x33 && hi==1 {val=rv_mul(a,b,f)}
+                else {
+                    let sub=hi==32
+                    if op==0x33 && hi!=0 && !(sub && (f==0 || f==5)) {m.fault=3;return}
+                    if (f==1 && hi!=0) || (f==5 && hi!=0 && !sub) {m.fault=3;return}
+                    val=match f {
+                        0=>if op==0x33 && sub {a-q} else {a+q}
+                        1=>a<<(q&31)
+                        2=>boolword(a.to_i32()<q.to_i32())
+                        3=>boolword(a<q)
+                        4=>a^q
+                        5=>if sub {(a.to_i32()>>(q&31).to_i32()).to_u32()} else {a>>(q&31)}
+                        6=>a|q
+                        _=>a&q
+                    }
+                }
+            }
+        }
+        if rd!=0 {m.reg[rd]=val}
+    }
+}
+
+test "device vectors obey the guest ABI and stop at frame boundaries" {
+    let m=Computer{}
+    rv_reset(mut m,0)
+    assert m.reg[10]==VRAM.to_u32()
+    m.pc=0xff0008
+    m.reg[1]=0x10000
+    m.reg[10]=0x30000
+    m.reg[11]=0xaa
+    m.reg[12]=4
+    rv_run(mut m,1)
+    assert rd32(m.ram,0x30000)==0xaaaaaaaa && m.pc==0x10000
+    m.pc=0xff0000
+    m.reg[10]=0
+    rv_run(mut m,20)
+    assert m.frames==1 && m.pc==0x10000 && m.ticks==2 && m.fault==0
+    m.pc=0xff000c
+    rv_run(mut m,1)
+    assert m.fault==6
+}
+test "external cartridges can execute ordinary RAM at the device addresses" {
+    let m=Computer{}
+    m.external.resize_u8(4,0)
+    rv_reset(mut m,6)
+    m.pc=0xff0000
+    wr32(mut m.ram,0xff0000,0x00700513)
+    rv_run(mut m,1)
+    assert m.pc==0xff0004 && m.reg[10]==7 && m.frames==0 && m.fault==0
+}
+test "guest boot, signed shifts and integer extension" {
+    let m=Computer{}
+    rv_reset(mut m,0)
+    wr32(mut m.ram,IO,0x73)
+    rv_run(mut m,2000000)
+    assert m.fault==0 && m.frames==1
+    assert rv_mul(0x80000000,0xffffffff,4)==0x80000000
+    assert rv_mul(0xfffffffa,2,4)==0xfffffffd
+    assert rv_mul(0xffffffff,0xffffffff,3)==0xfffffffe
+    assert rv_mul(33,0,5)==0xffffffff
+}
+test "guest memory boundaries and hardwired zero" {
+    let m=Computer{}
+    rv_reset(mut m,0)
+    wr32(mut m.ram,65536,0x00700013)
+    wr32(mut m.ram,65540,0xfff00093)
+    wr32(mut m.ram,65544,0x0000a103)
+    rv_run(mut m,3)
+    assert m.reg[0]==0 && m.reg[1]==0xffffffff && m.fault==2
+}
+// Hardware fill and character FIFO. Games only supply device commands.
+fn raster_box(mut mem:[u8],x:u64,y:u64,w:u64,h:u64,color:u8) {
+    if x>=320 || y>=200 {return}
+    let a=if x+w<320 {x+w}else{320u64}
+    let b=if y+h<200 {y+h}else{200u64}
+    for j in y..b {
+        let row=VRAM+j*320
+        for i in x..a {mem[row+i]=color}
+    }
+}
+fn flush_video(mut m:Computer) {
+    let n=rd32(m.ram,IO+64).to_u64()
+    if n>4096 || n%2!=0 {m.fault=7;return}
+    for i in 0..(n/2) {
+        let p=rd32(m.ram,IO+68+i*8).to_u64()
+        let v=rd32(m.ram,IO+72+i*8).to_u64()
+        let x=p&65535
+        let y=p>>16u64
+        let w=v&4095
+        let h=(v>>12u64)&4095
+        let color=(v>>24u64).to_u8()
+        if w==0 {
+            let scale=h>>8u64
+            let g=glyph((h&255).to_u8())
+            for u in 0..5u64 {
+                for j in 0..7u64 {
+                    if bit(g,(4-u)*8+j){raster_box(mut m.ram,x+u*scale,y+j*scale,scale,scale,color)}
+                }
+            }
+        } else {raster_box(mut m.ram,x,y,w,h,color)}
+    }
+    wr32(mut m.ram,IO+64,0)
+    if n>0 {m.dirty+=1}
+}
+fn rv_step(mut m:Computer,budget:u64,keys:u32) {
+    let old=m.frames
+    wr32(mut m.ram,IO,keys)
+    rv_run(mut m,budget)
+    if !m.doom && old!=m.frames {flush_video(mut m)}
+}
+fn snapshot(mut s:State) {
+    s.cpu.old=s.cpu.a
+    s.cpu.a=if s.big.focus>=32 {let p=drum_address(s.big);if p==0 {0u64}else{s.big.ram[p].to_u64()}} else {(s.big.reg[s.big.focus]&255).to_u64()}
+    s.cpu.ticks=s.big.ticks
+    s.cpu.stopped=s.big.fault!=0
+    if s.cpu.stopped {s.running=false}
+    for i in 0..256u64 {s.cpu.ram[i]=s.big.ram[s.big.page+i]}
+}
+fn buttons(s:State)->u32 {
+    if s.cart==12 {return doom_keys(s)}
+    let keys=0u32
+    if s.menu==0 && !s.tour {
+        if s.held[37] || (s.view!=0 && s.held[65]) {keys=keys|1}
+        if s.held[39] || (s.view!=0 && s.held[68]) {keys=keys|2}
+        if s.held[38] || (s.view!=0 && s.held[87]) {keys=keys|4}
+        if s.held[40] || (s.view!=0 && s.held[83]) {keys=keys|8}
+        if s.held[70]{keys=keys|16}
+        if s.held[67]{keys=keys|32}
+        if s.held[88]{keys=keys|64}
+    }
+    keys
+}
+fn rv_tick(mut s:State,step:bool) {
+    let keys=buttons(s)|s.latched
+    s.latched=0
+    let before=s.big.ticks
+    wr32(mut s.big.ram,0xf18000,(s.elapsed*1000.0).to_u64().to_u32())
+    wr32(mut s.big.ram,0xf18004,s.big.data.len().to_u32())
+    rv_step(mut s.big,if step {1}else if s.cart==12 {2300000}else{250000},keys)
+    snapshot(mut s)
+    s.since=0.0
+    s.target_angle+=if step {2.4} else {(s.big.ticks-before).to_f64()*0.000002+0.697}
+    if s.target_angle>36000.0 {s.target_angle-=36000.0;s.pose.angle-=36000.0}
+}
+fn load_binary(mut s:State) needs {std.sys.Fs} fails {std.sys.IoError} {
+    if !std.sys.Fs.exists("Cartridge.rv32")? {return}
+    let d=std.sys.Fs.read("Cartridge.rv32")?
+    if d.len()>=4 && d.len()<=0xdf0000 {
+        s.big.external=move d
+        if std.sys.Fs.exists("Cartridge.dat")? {
+            let bank=std.sys.Fs.read("Cartridge.dat")?
+            s.big.data=move bank
+        }
+    }
+}
+test "all four compiled Blood programs reach a frame on the RV32 processor" {
+    let m=Computer{}
+    for i in 0..4u64 {
+        rv_reset(mut m,i)
+        rv_step(mut m,250000,0)
+        assert m.fault==0 && m.frames==1 && m.dirty>0
+        assert rd32(m.ram,IO+8)==1
+        rv_step(mut m,250000,2)
+        assert m.frames==2 && m.fault==0
+        if i==0 {assert rd32(m.ram,IO+32)==6}
+        if i==1 || i==2 {assert rd32(m.ram,IO+44)==168}
+        if i==3 {assert rd32(m.ram,IO+16)==163}
+    }
+}
+fn cart_hz(cart:u64,i:u64)->u64 {if cart==12 && i==3 {35}else{rv_hz(i)}}
+fn rv_hz(i:u64)->u64 {match i {0=>1,1=>8,2=>16,3=>30,4=>45,_=>60}}
+test "cartridge writes a pixel through a real store instruction" {
+    let m=Computer{}
+    m.external.resize_u8(16,0)
+    wr32(mut m.external,0,0x00f002b7)
+    wr32(mut m.external,4,0x01f00313)
+    wr32(mut m.external,8,0x00628023)
+    wr32(mut m.external,12,0x00000073)
+    rv_reset(mut m,6)
+    rv_step(mut m,2,0)
+    assert m.ram[VRAM]==0 && m.frames==0
+    rv_step(mut m,1,0)
+    assert m.ram[VRAM]==31 && m.frames==0
+    rv_step(mut m,1,0)
+    assert m.frames==1 && m.ticks==4 && m.fault==0
+}
+test "the processor pauses and steps inside a compiled frame" {
+    let s=State{}
+    load_cart(mut s,7)
+    let count=s.big.ticks
+    single(mut s)
+    animate(mut s,0.1)
+    assert !s.running && s.big.ticks==count+1 && s.big.frames==1
+    assert s.big.pc!=0 && s.big.fault==0
+    toggle(mut s)
+    animate(mut s,0.04)
+    assert s.big.frames==2
+}
+test "guest movement, erase, launch, missed drop and retry" {
+    let m=Computer{}
+    rv_reset(mut m,1)
+    for _ in 0..55u64 {rv_step(mut m,250000,0)}
+    assert rd32(m.ram,IO+36)==1
+    rv_step(mut m,250000,16)
+    assert rd32(m.ram,IO+36)==0 && rd32(m.ram,IO+8)==1
+    rv_reset(mut m,2)
+    rv_step(mut m,250000,16)
+    for _ in 0..20u64 {rv_step(mut m,250000,0)}
+    assert rd32(m.ram,IO+12)>0
+    rv_reset(mut m,3)
+    rv_step(mut m,250000,0)
+    let pos=VRAM+108*320+160
+    assert m.ram[pos]==31
+    rv_step(mut m,250000,2)
+    rv_step(mut m,250000,80)
+    assert m.ram[pos]==1
+}
+test "bank reads are bounded and only access the supplied data" {
+    let m=Computer{}
+    rv_reset(mut m,0)
+    m.data.resize_u8(16,42)
+    m.reg[17]=3;m.reg[10]=0x20000;m.reg[11]=0;m.reg[12]=16
+    rv_call(mut m)
+    assert m.reg[10]==16 && m.ram[0x2000f]==42
+    m.reg[10]=0xffffff;m.reg[12]=2
+    rv_call(mut m)
+    assert m.reg[10]==0
+}

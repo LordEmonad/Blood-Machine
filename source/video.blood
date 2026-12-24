@@ -1,0 +1,116 @@
+namespace machine
+
+// The display device accepts drawing commands and can latch a complete page.
+// A program controls its own refresh by writing to port 18 (hex).
+struct Raster { data:[u8;10240]=[0u8;10240] }
+struct Display {
+    random:u64=1357,chimes:u64=0,tone:u64=0,
+    front:Raster=Raster{}, back:Raster=Raster{}, x:u64=0, y:u64=0, w:u64=1, h:u64=1,
+    frames:u64=0, keyboard:u64=0, trace:[u8;112]=[0u8;112], cursor:u64=0
+}
+fn glyph(ch:u8) -> u64 {
+    match ch {
+         48=>0x3E5149453E,49=>0x00427F4000,50=>0x4261514946,51=>0x2141454B31,
+         52=>0x1814127F10,53=>0x2745454539,54=>0x3C4A494930,55=>0x0101710907,
+         56=>0x3649494936,57=>0x064949291E,65=>0x7E1111117E,66=>0x7F49494936,
+         67=>0x3E41414122,68=>0x7F4141221C,69=>0x7F49494941,70=>0x7F09090901,
+         71=>0x3E4149497A,72=>0x7F0808087F,73=>0x00417F4100,74=>0x2040413F01,
+         75=>0x7F08142241,76=>0x7F40404040,77=>0x7F020C027F,78=>0x7F0408107F,
+         79=>0x3E4141413E,80=>0x7F09090906,81=>0x3E4151215E,82=>0x7F09192946,
+         83=>0x4649494931,84=>0x01017F0101,85=>0x3F4040403F,86=>0x1F2040201F,
+         87=>0x7F2018207F,88=>0x6314081463,89=>0x0304780403,90=>0x6151494543,
+         45=>0x0808080808,46=>0x0060600000,58=>0x0036360000,47=>0x2010080402,
+43=>0x08083E0808,33=>0x00005F0000,
+         _=>0
+    }
+}
+fn fill_rect(mut f:Raster,x:u64,y:u64,w:u64,h:u64,v:u8) {
+    if x>=128 || y>=80 {return}
+    let right=if x+w>128 {128u64}else{x+w}
+    let bot=if y+h>80 {80u64}else{y+h}
+    for j in y..bot {
+        for i in x..right {f.data[j*128+i]=v}
+    }
+}
+fn put_glyph(mut f:Raster,x:u64,y:u64,ch:u8,v:u8) {
+    let g=glyph(ch)
+    for i in 0..5u64 {
+        let col=(g>>((4-i)*8))&127
+        for j in 0..7u64 {
+            if bit(col,j) && x+i<128 && y+j<80 {f.data[(y+j)*128+x+i]=v}
+        }
+    }
+}
+fn put_string(mut f:Raster,x:u64,y:u64,t:str,v:u8) {
+    for i in 0..t.len() {put_glyph(mut f,x+i*6,y,t.byte(i),v)}
+}
+fn digits(mut f:Raster,x:u64,y:u64,n:u64) {
+    for i in 0..3u64 {
+        let d=if i==0 {n/100} else if i==1 {n/10}else{n}
+        put_glyph(mut f,x+i*6,y,(48+d%10).to_u8(),255)
+    }
+}
+fn video_out(mut d:Display,port:u64,a:u64) {
+    match port {
+        16=>{d.x=a}
+        17=>{d.y=a}
+        18=>{d.w=a}
+        19=>{d.h=a}
+        20=>fill_rect(mut d.back,d.x,d.y,d.w,d.h,a.to_u8())
+        21=>{d.back.data=[a.to_u8();10240]}
+        22=>{put_glyph(mut d.back,d.x,d.y,a.to_u8(),255);d.x=(d.x+6)%256}
+        23=>digits(mut d.back,d.x,d.y,a)
+        26=>{
+            for i in 0..10240u64 {
+                let v=d.back.data[i].to_u64()
+                d.back.data[i]=if v>a {(v-a).to_u8()}else{0u8}
+            }
+        }
+        31=>{d.chimes+=1;d.tone=a}
+        24=>{d.front.data=d.back.data;d.frames+=1}
+        25=>{
+            for i in 0..8u64 {fill_rect(mut d.back,d.x+i,d.y,1,1,if bit(a,7-i) {255}else{0})}
+            d.x=(d.x+8)%256
+        }
+        _=>{}
+    }
+}
+// Until a program presents its first page, the monitor is an accumulator scope.
+fn signal_scope(mut f:Raster,c:Cpu) {
+    f.data=[0u8;10240]
+    put_string(mut f,7,6,"BM-8",255)
+    put_string(mut f,43,6,"SIGNAL",139)
+    digits(mut f,103,6,c.a)
+    fill_rect(mut f,6,16,116,1,99)
+    for j in 0..5u64 {
+        for i in 0..28u64 {fill_rect(mut f,8+i*4,21+j*9,1,1,57)}
+    }
+    let old=0u64
+    for i in 0..112u64 {
+        let n=c.video.trace[(c.video.cursor+i)%112].to_u64()
+        let y=57-n*36/255
+        if i>0 {
+            let lo=if y<old {y}else{old}
+            let hi=if y<old {old}else{y}
+            fill_rect(mut f,i+8,lo,1,hi-lo+1,(100+i).to_u8())
+        }
+        fill_rect(mut f,i+8,y,1,1,255)
+        old=y
+    }
+    fill_rect(mut f,6,61,116,1,99)
+    put_string(mut f,7,66,"PC",124)
+    put_string(mut f,24,66,hex(c.pc),255)
+    for i in 0..8u64 {
+        fill_rect(mut f,51+i*9,66,6,7,if bit(c.a,7-i) {255}else{37})
+    }
+}
+test "screen holds the last submitted page and clips offscreen writes" {
+    let d=Display{}
+    video_out(mut d,16,127);video_out(mut d,17,79)
+    video_out(mut d,18,32);video_out(mut d,19,32)
+    video_out(mut d,20,151)
+    assert d.front.data[10239]==0
+    video_out(mut d,24,0)
+    video_out(mut d,21,0)
+    assert d.front.data[10239]==151 && d.back.data[10239]==0 && d.front.data[0]==0
+}

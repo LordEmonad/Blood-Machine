@@ -1,0 +1,17 @@
+namespace blooddoom
+
+// Two independent indices into the original 256-byte table. Menu events
+// must never advance the sequence used for combat. Adapted from id Software.
+@overflow(wrap)
+fn random_byte(cursor:u32)->u32 needs {Bus,std.Unsafe} {
+    let next=(read32(cursor)+1)&255
+    write32(cursor,next)
+    read8(g_rndtable+next)
+}
+fn d_P_Random()->u32 needs {Bus,std.Unsafe} {random_byte(g_prndindex)}
+fn d_M_Random()->u32 needs {Bus,std.Unsafe} {random_byte(g_rndindex)}
+fn d_M_ClearRandom()->u32 needs {Bus,std.Unsafe} {
+    write32(g_prndindex,0)
+    write32(g_rndindex,0)
+    0
+}

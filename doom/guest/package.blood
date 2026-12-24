@@ -1,0 +1,4 @@
+Package {
+    name:"blooddoom"
+    ffi: Ffi {symbols:["rv_*"]}
+}

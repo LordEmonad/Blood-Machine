@@ -1,0 +1,50 @@
+namespace machine
+
+// Exercise the real Win32 message queue and editor twice, in a fresh
+// directory. This mode never opens the player's custom cartridge.
+fn queue_key(w:u64,key:u64) needs {Native} {
+    let _=Native.post(w,0x100,key,1)
+    let _=Native.post(w,0x101,key,1)
+}
+fn queue_click(w:u64,x:u64,y:u64) needs {Native} {
+    let p=x+(y<<16u64)
+    let _=Native.post(w,0x201,1,p)
+    let _=Native.post(w,0x202,0,p)
+}
+fn window_test(w:u64,mut gpu:GPU,mut s:State)
+    needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    s.slot=".work/WindowCheck.bm8"
+    load_cart(mut s,7)
+    goto_view(mut s,1)
+    s.cam=s.dest
+    recall(mut s)?
+    let expected=if s.has_save {68u8}else{67u8}
+    let _=viewport(mut s,1440,800)
+    paint(mut gpu,mut s,1440,800)
+    queue_key(w,84)
+    queue_key(w,27)
+    queue_click(w,95,760)
+    queue_click(w,112,403)
+    queue_key(w,82)
+    if s.has_save {
+        queue_click(w,95,760)
+        queue_click(w,112,665)
+    }
+    queue_key(w,9)
+    queue_click(w,1377,551)
+    queue_click(w,1318,94)
+    let m=Msg{}
+    for _ in 0..512u64 {
+        if Native.poll(mut m,0,0,0,1)==0 {break}
+        if m.window==w {
+            event(mut s,m,1.0)
+            if m.code==0x202 || m.code==0x101 {paint(mut gpu,mut s,1440,800)}
+        }
+        let _=Native.translate(m)
+        let _=Native.dispatch(m)
+    }
+    let rom=std.sys.Fs.read(s.slot)?
+    if rom.len()==512 && rom[1]==expected {
+        std.sys.Stdio.write_out("Window saved $expected\n")?
+    }
+}

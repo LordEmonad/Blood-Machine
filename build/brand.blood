@@ -1,0 +1,77 @@
+namespace forge
+
+// Build the logo's 1/8 mip from the original transparent media-kit PNG.
+// The runtime only uploads a 446 x 512 texture. No image library is linked.
+fn be32(b:[u8],i:u64)->u64 {
+    b[i].to_u64()*16777216+b[i+1].to_u64()*65536+b[i+2].to_u64()*256+b[i+3].to_u64()
+}
+fn distance(a:i32,b:i32)->i32 {if a<b {b-a}else{a-b}}
+fn paeth(a:u8,b:u8,c:u8)->u8 {
+    let p=a.to_i32()+b.to_i32()-c.to_i32()
+    let left=distance(p,a.to_i32())
+    let up=distance(p,b.to_i32())
+    let diagonal=distance(p,c.to_i32())
+    if left<=up && left<=diagonal {a}else if up<=diagonal {b}else{c}
+}
+@overflow(wrap)
+fn unfilter(mut b:[u8],stride:u64,h:u64) fails {BuildError} {
+    for y in 0..h {
+        let row=y*stride
+        let filter=b[row]
+        require_ok(filter<5,"Unsupported PNG filter")?
+        if filter==0 {continue}
+        for i in 1..stride {
+            let p=row+i
+            let left=if i>4 {b[p-4]}else{0u8}
+            let up=if y>0 {b[p-stride]}else{0u8}
+            let diag=if i>4 && y>0 {b[p-stride-4]}else{0u8}
+            let pred=match filter {
+                1=>left
+                2=>up
+                3=>((left.to_u32()+up.to_u32())/2).to_u8()
+                _=>paeth(left,up,diag)
+            }
+            b[p]=b[p]+pred
+        }
+    }
+}
+fn compile_mark(dir:str) needs {std.sys.Fs} fails {std.sys.IoError,BuildError} {
+    let bytes=std.sys.Fs.read("../assets/emo-mark.png")?
+    require_ok(bytes.len()>=33 && be32(bytes,0)==0x89504e47 && be32(bytes,16)==3563 &&
+        be32(bytes,20)==4096 && bytes[24]==8 && bytes[25]==6 && bytes[28]==0,"Unexpected EMO mark format")?
+    let payload:Vec<u8>=[]
+    let i=8u64
+    while i+12<=bytes.len() {
+        let n=be32(bytes,i)
+        require_ok(i+12+n<=bytes.len(),"Truncated EMO mark")?
+        if be32(bytes,i+4)==0x49444154 {payload.push_bytes(bytes[i+8..i+8+n])}
+        i+=n+12
+    }
+    let stride=3563u64*4+1
+    let size=stride*4096
+    let raw=try {std.compress.deflate.inflate_zlib(payload,
+        std.compress.deflate.Options{max_out:size,size_hint:size})?}
+        catch {_=>fail BuildError{reason:"Invalid EMO mark data"}}
+    require_ok(raw.len()==size,"Incomplete EMO mark")?
+    unfilter(mut raw,stride,4096)?
+    let mip:Vec<u8>=[]
+    for y in 0..512u64 {
+        for x in 0..446u64 {
+            let rgb=[0u64;3]
+            let alpha=0u64
+            for dy in 0..8u64 {
+                for dx in 0..8u64 {
+                    let col=x*8+dx
+                    if col>=3563 {continue}
+                    let p=(y*8+dy)*stride+1+col*4
+                    let a=raw[p+3].to_u64()
+                    for k in 0..3u64 {rgb[k]+=raw[p+k].to_u64()*a}
+                    alpha+=a
+                }
+            }
+            for k in 0..3u64 {mip.push(if alpha==0 {0u8}else{((rgb[k]+alpha/2)/alpha).to_u8()})}
+            mip.push(((alpha+32)/64).to_u8())
+        }
+    }
+    std.sys.Fs.write("$dir/emo.bmtex",mip)?
+}

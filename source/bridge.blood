@@ -1,0 +1,230 @@
+namespace machine
+
+const DESK_Y:f64=-0.49
+const DESK_Z:f64=0.34
+const RAKE:f64=22.0
+fn bit_x(i:u64) -> f64 {1.65-i.to_f64()*0.704}
+
+fn plate(x:f64,y:f64,z:f64,w:f64,h:f64,t:u32) needs {Native} {
+    box(x,y,z,w,h,0.042,BRONZE)
+    box(x,y,z+0.023,w-0.014,h-0.014,0.014,GOLD)
+    box(x,y,z+0.033,w-0.044,h-0.044,0.016,t)
+    for a in [-1.0f64,1.0]{bolt(x+a*(w*0.5-0.055),y,z+0.043,0.024)}
+}
+
+fn unit_case() needs {Native} {
+    // Thick casting with a recessed opening, retaining lips, four countersunk fasteners.
+    box(0.0,0.0,-0.399,0.688,1.37,0.77,INK)
+    for s in [-1.0f64,1.0] {
+        box(s*0.303,0.036,0.102,0.096,1.038,0.234,BRONZE)
+        box(s*0.31,0.036,0.219,0.076,1.04,0.015,BRASS)
+        box(s*0.281,0.052,0.239,0.025,0.94,0.032,GOLD)
+        box(s*0.262,0.042,0.204,0.024,0.93,0.052,INK)
+        box(0.0,s*0.440+0.041,0.092,0.63,0.16,0.245,BRASS)
+        box(0.0,s*0.428+0.041,0.219,0.624,0.151,0.017,BRASS)
+        box(0.0,s*0.369+0.041,0.233,0.553,0.02,0.024,GOLD)
+        box(0.0,s*0.349+0.041,0.195,0.52,0.026,0.073,INK)
+        for b in [-1.0f64,1.0]{bolt(s*0.274,b*0.446+0.04,0.237,0.035)}
+    }
+    box(0.0,-0.56,0.053,0.68,0.224,0.278,IRON)
+    box(0.0,-0.65,0.191,0.69,0.018,0.042,BRASS)
+    for j in [-0.248f64,0.248]{bolt(j,-0.554,0.2,0.025)}
+    disk(0.0,-0.531,0.202,0.116,0.08,BRONZE)
+    disk(0.0,-0.531,0.244,0.093,0.02,GOLD)
+    disk(0.0,-0.531,0.255,0.076,0.02,INK)
+}
+fn drum() needs {Native} {
+    // Rotating accumulator barrel. The glyphs ride the physical shaft.
+    Native.push();ry(90.0)
+    disk(0.0,0.0,0.0,0.437,0.506,INK)
+    for a in [-1.0f64,1.0] {
+        rim(0.0,0.0,0.24*a,0.439,0.021,STEEL)
+        disk(0.0,0.0,0.268*a,0.31,0.043,BRONZE)
+        disk(0.0,0.0,0.285*a,0.27,0.025,BRASS)
+    }
+    pop()
+    for j in 0..4u64 {
+        Native.push();rx(90.0*j.to_f64())
+        let code=if j%2==0 {48u8} else {49u8}
+        letter(code,if j%2==0 {-0.153} else {-0.120},-0.2,0.439,0.562,BONE)
+        for t in [-1.0f64,1.0]{box(0.0,0.268*t,0.35,0.44,0.008,0.014,EDGE)}
+        pop()
+    }
+}
+fn stick() needs {Native} {
+    box(0.0,0.53,0.0,0.153,1.25,0.116,BRASS)
+    box(0.0,0.53,0.066,0.099,1.02,0.024,BRONZE)
+    box(0.0,0.53,0.084,0.048,0.96,0.014,BRASS)
+    for s in [-0.078f64,0.078] {box(s,0.59,0.032,0.022,1.16,0.096,GOLD)}
+    horiz(0.0,1.24,0.0,0.106,1.29,STEEL)
+    horiz(0.0,1.24,0.0,0.162,1.11,RED)
+    for s in [-1.0f64,1.0] {
+        horiz(s*0.562,1.24,0.0,0.174,0.089,BRASS)
+        horiz(s*0.613,1.24,0.0,0.141,0.01,GOLD)
+        horiz(s*0.505,1.24,0.0,0.16,0.017,BRONZE)
+        horiz(s*0.625,1.24,0.0,0.104,0.021,IRON)
+    }
+    disk(0.0,0.0,0.026,0.237,0.158,BRASS)
+    disk(0.0,0.0,0.104,0.189,0.06,GOLD)
+    disk(0.0,0.0,0.145,0.141,0.03,EDGE)
+    bolt(0.0,0.0,0.171,0.088)
+}
+fn deck() needs {Native} {
+    box(0.0,0.0,-0.64,8.44,1.82,0.79,INK)
+    box(0.0,0.0,-0.37,8.36,1.76,0.54,RED)
+    box(0.0,0.0,-0.163,8.26,1.67,0.25,BRASS)
+    box(0.0,0.0,-0.12,8.16,1.63,0.22,IRON)
+    for s in [-1.0f64,1.0] {
+        box(s*4.13,0.0,-0.17,0.16,1.85,0.83,BRONZE)
+        box(s*4.13,0.0,0.26,0.124,1.8,0.03,BRASS)
+        box(s*3.955,0.0,-0.022,0.15,1.67,0.24,INK)
+        for j in 0..6u64{bolt(s*4.13,j.to_f64()*0.323-0.81,0.304,0.048)}
+        box(-0.8,s*0.736,0.075,5.82,0.10,0.24,EDGE)
+        box(-0.8,s*0.694,0.193,5.83,0.02,0.043,GOLD)
+        box(-0.798+s*2.876,0.0,0.044,0.102,1.43,0.28,INK)
+    }
+    for j in 0..16u64{
+        let x=-3.62+j.to_f64()*0.379
+        bolt(x,0.74,0.195,0.028)
+        bolt(x,-0.74,0.195,0.028)
+    }
+    for j in 0..8u64 {
+        let x=bit_x(j)
+        push(x,0.0,0.0);inst(30);pop()
+        text("0$j",x-0.075,0.579,0.026,0.132,PAPER)
+        vert(x,-1.24,-0.14,0.087,0.82,STEEL)
+        vert(x,-1.02,-0.14,0.129,0.157,BRASS)
+    }
+    horiz(-0.41,-1.18,-0.01,0.132,7.23,STEEL)
+    for j in 0..8u64 {
+        let x=bit_x(j)
+        horiz(x,-1.18,-0.01,0.187,0.173,BRASS)
+        horiz(x,-1.18,-0.01,0.194,0.086,WINE)
+    }
+    push(2.995,0.0,0.0)
+    box(0.0,0.0,0.066,1.665,1.59,0.218,BRONZE)
+    box(0.0,0.0,0.172,1.601,1.54,0.04,INK)
+    box(0.0,0.0,0.193,1.564,1.49,0.047,IRON)
+    for s in [-1.0f64,1.0]{for b in [-1.0f64,1.0]{bolt(0.70*s,b*0.656,0.223,0.042)}}
+    plate(0.0,-0.495,0.239,1.27,0.374,WINE)
+    text("STEP",-0.316,-0.59,0.29,0.28,BONE)
+    disk(0.0,0.111,0.248,0.435,0.113,INK)
+    for j in 0..12u64 {
+        push(0.0,0.111,0.284)
+        rz(-60.0+j.to_f64()*10.0)
+        box(0.0,0.54,0.0,0.033,if j%3==0 {0.14} else {0.076},0.062,GOLD)
+        pop()
+    }
+    pop()
+}
+fn deck_bank() needs {Native} {
+    record(30);unit_case();finish()
+    record(31);drum();finish()
+    record(32);stick();finish()
+    record(33);deck();finish()
+    record(34);cassette();finish()
+}
+fn console(c:Cpu,angle:f64,travel:f64,arm:f64,selected:u64,lift:f64) needs {Native} {
+    push(0.0,DESK_Y,DESK_Z);rx(-RAKE)
+    inst(33)
+    for i in 0..8u64 {
+        let x=bit_x(i)
+        let active=bit(c.a,i)
+        let a=if active {90.0} else {0.0}
+        let b=if bit(c.old,i){90.0}else{0.0}
+        let extended=if i==selected {lift} else {0.0}
+        // A sprung detent catches the drum and settles the last few degrees.
+        let catchup=travel+0.92*travel*travel*(1.0-travel)*smooth((travel-0.44)*2.0)
+        let turn=lerp(b,a,catchup)
+        push(x,extended*0.35,extended*1.18)
+        if extended>0.005 {
+            inst(30);watch_bit(i,turn)
+        }
+        push(0.0,0.04,-0.264)
+        rx(turn)
+        inst(31);pop()
+        disk(0.0,-0.531,0.28,0.063,0.051,if active {HOT} else {DARK})
+        if active {disk(0.0,-0.531,0.312,0.029,0.012,LAMP)}
+        pop()
+    }
+    spin_part(9,2.995,0.111,0.385,0.409,-angle)
+    push(2.995,0.111,0.546)
+    rz(-12.0+44.0*arm);inst(32);pop()
+    pop()
+}
+
+fn marquee(c:Cpu) needs {Native} {
+    push(-5.14,4.31,-5.95)
+    ry(7.0)
+    Native.scale(0.48,0.48,0.48)
+    box(0.0,0.0,-0.36,12.01,1.96,0.72,INK)
+    for s in [-1.0f64,1.0] {
+        box(0.0,0.889*s,0.037,12.045,0.075,0.17,BRASS)
+        box(5.97*s,0.0,0.026,0.123,1.9,0.22,BRASS)
+        vert(5.42*s,5.8,-0.29,0.108,10.0,EDGE)
+    }
+    for j in 0..13u64 {
+        let x=(j.to_f64()-6.0)*0.902
+        box(x,0.0,0.042,0.857,1.51,0.16,IRON)
+        box(x,0.0,0.112,0.789,1.44,0.072,INK)
+        let ch=c.sign[j]
+        let width=if ch==73 {0.275} else if ch==77 {0.803} else {0.629}
+        push(x-width*0.5,-0.51,0.164);Native.scale(0.67,1.0,1.0)
+        letter(ch,0.0,0.0,0.0,1.464,LAMP);pop()
+        box(x,0.015,0.181,0.861,0.031,0.02,INK)
+        for s in [-1.0f64,1.0]{bolt(x+s*0.39,0.016,0.201,0.037)}
+    }
+    pop()
+}
+// A pulled register cassette exposes the axle, detent, signal pipes and return spring.
+fn cassette() needs {Native} {
+    horiz(0.0,-0.63,0.08,0.07,2.01,STEEL)
+    for s in [-1.0f64,1.0] {
+        box(0.64*s,0.0,-0.545,0.57,1.46,0.33,WINE)
+        box(s*0.877,0.0,-0.252,0.10,1.46,0.40,IRON)
+        box(s*0.856,0.0,-0.042,0.053,1.44,0.027,BRASS)
+        box(s*0.464,-0.614,-0.22,0.19,0.224,0.76,IRON)
+        box(s*0.477,-0.614,0.167,0.20,0.216,0.088,BRASS)
+        bolt(s*0.475,-0.617,0.211,0.050)
+        box(s*0.642,0.0,-0.384,0.35,1.39,0.10,INK)
+        for j in 0..5u64 {
+            let dx=0.447+0.074*j.to_f64()
+            box(s*dx,-0.03,-0.308,0.013,1.29,0.032,BRONZE)
+        }
+        horiz(0.598*s,0.04,-0.23,0.072,0.70,STEEL)
+        push(1.3*s,0.056,-0.18)
+        ry(90.0*s);conduit(0.0,0.0,0.0,0.077,1.0);pop()
+        for a in [-0.664f64,0.667] {bolt(0.84*s,a,0.001,0.035)}
+        box(0.55*s,0.60,-0.03,0.456,0.115,0.22,IRON)
+        vert(0.561*s,0.377,0.077,0.026,0.37,STEEL)
+        for i in 0..12u64 {
+            push(0.56*s,0.262+i.to_f64()*0.024,0.078)
+            rz(-6.0);vert(0.0,0.0,0.0,0.061,0.016,BRASS);pop()
+        }
+        disk(s*0.561,0.60,0.10,0.061,0.051,BRASS)
+        bolt(s*0.561,0.60,0.134,0.032)
+        horiz(s*0.74,-0.63,0.08,0.097,0.19,BRASS)
+    }
+    for s in [-1.0f64,1.0]{
+        box(0.0,s*0.732,-0.414,1.862,0.118,0.734,IRON)
+        box(0.0,s*0.732,-0.027,1.862,0.070,0.05,BRONZE)
+    }
+    box(0.0,0.616,0.09,0.655,0.173,0.253,WINE)
+    plate(0.0,0.62,0.215,0.614,0.176,INK)
+}
+fn watch_bit(i:u64,a:f64) needs {Native} {
+    inst(34)
+    text("BIT 0$i",-0.155,0.586,0.261,0.094,PAPER)
+    for s in [-1.0f64,1.0] {
+        push(0.58*s,0.016,0.044)
+        spin_part(9,0.0,0.0,0.0,0.264,a*s)
+        spin_part(10,0.057*s,-0.411067,0.0,0.151,11.25-0.790135*s-1.75*a*s)
+        pop()
+        push(0.392*s,0.310,0.142)
+        rz(-s*(19.0+abs(sin(a*RAD*14.0))*9.8))
+        box(0.129*s,0.0,0.0,0.373,0.067,0.068,STEEL)
+        box(0.26*s,-0.045,0.0,0.088,0.097,0.064,BRASS)
+        bolt(0.0,0.0,0.037,0.046)
+        pop()
+    }
+}

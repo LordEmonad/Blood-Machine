@@ -1,0 +1,171 @@
+namespace machine
+
+// Material id (upper byte) and base colour. Model units are metres.
+const INK:u32=0x010e1014
+const IRON:u32=0x01272b31
+const EDGE:u32=0x01535a65
+const STEEL:u32=0x00979b9e
+const NICKEL:u32=0x00d4cebc
+const BRASS:u32=0x02b5824b
+const GOLD:u32=0x02e6b772
+const BRONZE:u32=0x027a4d26
+const RED:u32=0x0360191d
+const WINE:u32=0x03321013
+const BONE:u32=0x06ffe9be
+const PAPER:u32=0x06c2b49d
+const LAMP:u32=0x04ffcb84
+const HOT:u32=0x05ff1e2b
+const DARK:u32=0x0355080d
+const GLASS:u32=0x07ec182c
+const SKY:u32=0x08c6e3ff
+const RAD:f64=0.017453292519943295
+
+fn mat(t:u32) needs {Native} {
+    Native.tint(((t>>16u32)&255).to_f64()/255.0,((t>>8u32)&255).to_f64()/255.0,(t&255).to_f64()/255.0,(t>>24u32).to_f64()/10.0)
+}
+fn push(x:f64,y:f64,z:f64) needs {Native} {Native.push();Native.shift(x,y,z)}
+fn pop() needs {Native} {Native.pop()}
+fn rx(d:f64) needs {Native} {Native.spin(d,1.0,0.0,0.0)}
+fn ry(d:f64) needs {Native} {Native.spin(d,0.0,1.0,0.0)}
+fn rz(d:f64) needs {Native} {Native.spin(d,0.0,0.0,1.0)}
+fn norm(x:f64,y:f64,z:f64) needs {Native} {Native.normal(x,y,z)}
+fn v(x:f64,y:f64,z:f64) needs {Native} {Native.v(x,y,z)}
+fn record(id:u32) needs {Native} {Native.new_list(id,0x1300)}
+fn finish() needs {Native} {Native.end_list()}
+fn inst(id:u32) needs {Native} {Native.list(id)}
+fn end() needs {Native} {Native.end()}
+fn begin() needs {Native} {Native.begin(7)}
+fn sin(x:f64) -> f64 {std.f64.sin(x)}
+fn cos(x:f64) -> f64 {std.f64.cos(x)}
+fn abs(x:f64) -> f64 {std.f64.abs(x)}
+fn clamp(x:f64,lo:f64,hi:f64) -> f64 {if x<lo {lo} else if x>hi {hi} else {x}}
+fn lerp(a:f64,b:f64,t:f64) -> f64 {a+(b-a)*t}
+fn smooth(t:f64) -> f64 {let x=clamp(t,0.0,1.0);x*x*(3.0-2.0*x)}
+fn face() needs {Native} {
+    norm(0.0,0.0,1.0)
+    begin()
+    v(-0.5,-0.5,0.5); v(0.5,-0.5,0.5);v(0.5,0.5,0.5);v(-0.5,0.5,0.5)
+    end()
+}
+fn cube() needs {Native} {
+    for i in 0..4u64 { Native.push();ry(i.to_f64()*90.0);face();pop() }
+    Native.push();rx(90.0);face();rx(180.0);face();pop()
+}
+// A turned profile, revolved about the Z axis.
+fn lathe(r0:f64,z0:f64,r1:f64,z1:f64,nr:f64,nz:f64,n:u64) needs {Native} {
+    Native.begin(8)
+    for j in 0..=n {
+        let a=j.to_f64()*6.283185307179586/n.to_f64()
+        let x=cos(a)
+        let y=sin(a)
+        norm(x*nr,y*nr,nz)
+        v(x*r0,y*r0,z0)
+        v(x*r1,y*r1,z1)
+    }
+    end()
+}
+fn profile(inner:f64,n:u64) needs {Native} {
+    let a=if inner==0.0 {0.04} else {0.012}
+    lathe(1.0,-0.46,1.0,0.46,1.0,0.0,n)
+    lathe(1.0,0.46,1.0-a,0.5,0.8,0.7,n)
+    lathe(1.0-a,0.5,inner,0.5,0.0,1.0,n)
+    lathe(1.0,-0.46,1.0-a,-0.5,0.7,-0.7,n)
+    lathe(1.0-a,-0.5,inner,-0.5,0.0,-1.0,n)
+    if inner>0.0 {lathe(inner,-0.5,inner,0.5,-1.0,0.0,n)}
+}
+fn prim(id:u32,x:f64,y:f64,z:f64,w:f64,h:f64,d:f64,t:u32) needs {Native} {
+    push(x,y,z); mat(t);Native.scale(w,h,d);inst(id);pop()
+}
+fn box(x:f64,y:f64,z:f64,w:f64,h:f64,d:f64,t:u32) needs {Native} {prim(1,x,y,z,w,h,d,t)}
+fn rod(x:f64,y:f64,z:f64,r:f64,d:f64,t:u32) needs {Native} {prim(2,x,y,z,r,r,d,t)}
+fn disk(x:f64,y:f64,z:f64,r:f64,d:f64,t:u32) needs {Native} {prim(3,x,y,z,r,r,d,t)}
+fn rim(x:f64,y:f64,z:f64,r:f64,d:f64,t:u32) needs {Native} {prim(4,x,y,z,r,r,d,t)}
+fn trim(z:f64,r:f64,d:f64,t:u32) needs {Native} {prim(5,0.0,0.0,z,r,r,d,t)}
+fn horiz(x:f64,y:f64,z:f64,r:f64,d:f64,t:u32) needs {Native} {
+    push(x,y,z);ry(90.0);rod(0.0,0.0,0.0,r,d,t);pop()
+}
+fn vert(x:f64,y:f64,z:f64,r:f64,d:f64,t:u32) needs {Native} {
+    push(x,y,z);rx(90.0);rod(0.0,0.0,0.0,r,d,t);pop()
+}
+fn bolt(x:f64,y:f64,z:f64,r:f64) needs {Native} {
+    push(x,y,z);Native.scale(r,r,r);inst(8);pop()
+}
+fn bolts(r:f64,z:f64,s:f64,n:u64) needs {Native} {
+    for i in 0..n {
+        let a=i.to_f64()*6.283185307179586/n.to_f64()
+        bolt(cos(a)*r,sin(a)*r,z,s)
+    }
+}
+fn teeth(r:f64,z:f64,w:f64,h:f64,d:f64,n:u64,t:u32) needs {Native} {
+    for i in 0..n {
+        Native.push();rz(360.0*i.to_f64()/n.to_f64())
+        box(0.0,r,z,w,h,d,t)
+        pop()
+    }
+}
+fn pinion(n:u64,t:u32) needs {Native} {
+    disk(0.0,0.0,0.0,0.91,0.23,t)
+    teeth(0.946,0.0,2.76/n.to_f64(),0.17,0.21,n,t)
+    rim(0.0,0.0,0.115,0.893,0.06,if t==STEEL {NICKEL} else {GOLD})
+    trim(0.12,0.71,0.02,BRONZE)
+    disk(0.0,0.0,0.1,0.33,0.24,t)
+    disk(0.0,0.0,0.21,0.22,0.1,STEEL)
+    bolt(0.0,0.0,0.27,0.105)
+    bolts(0.53,0.115,0.047,8)
+    for i in 0..8u64 {
+        Native.push();rz(i.to_f64()*45.0+22.5);rod(0.53,0.0,0.117,0.126,0.01,INK);pop()
+    }
+}
+fn mesh_bank() needs {Native} {
+    record(1); cube();finish()
+    record(2);lathe(1.0,-0.5,1.0,0.5,1.0,0.0,16);lathe(1.0,0.5,0.0,0.5,0.0,1.0,16);lathe(1.0,-0.5,0.0,-0.5,0.0,-1.0,16);finish()
+    record(3);profile(0.0,64);finish()
+    record(4);profile(0.82,80);finish()
+    record(5);profile(0.968,80);finish()
+    record(6);profile(0.0,6);finish()
+    record(8)
+    rod(0.0,0.0,0.0,1.24,0.26,IRON)
+    prim(6,0.0,0.0,0.29,1.0,1.0,0.64,NICKEL)
+    box(0.0,0.0,0.62,1.53,0.16,0.03,INK)
+    finish()
+    record(9);pinion(28,BRASS);finish()
+    record(10);pinion(16,STEEL);finish()
+}
+
+fn letter(code:u8,x:f64,y:f64,z:f64,sz:f64,t:u32) needs {Native} {
+    push(x,y,z)
+    mat(t)
+    Native.scale(sz,sz,sz)
+    if code>=32 && code<127 {inst(100+code.to_u32())}
+    pop()
+}
+fn text(s:str,x:f64,y:f64,z:f64,sz:f64,t:u32) needs {Native} {
+    push(x,y,z);mat(t);Native.scale(sz,sz,sz)
+    for i in 0..s.len(){
+        let ch=s.byte(i)
+        if ch>=32 && ch<127 {inst(100+ch.to_u32())}
+    }
+    pop()
+}
+fn spin_part(id:u32,x:f64,y:f64,z:f64,r:f64,a:f64) needs {Native} {
+    push(x,y,z);rz(a);Native.scale(r,r,r);inst(id);pop()
+}
+// Emit the large static architectural runs as one vertex stream in the list.
+// No per-panel matrix stack manipulation is needed on a moving camera.
+fn block(x:f64,y:f64,z:f64,w:f64,h:f64,depth:f64,t:u32) needs {Native} {
+    let a=x-w*0.5
+    let b=y-h*0.5
+    let c=z-depth*0.5
+    let d=x+w*0.5
+    let e=y+h*0.5
+    let f=z+depth*0.5
+    mat(t)
+    begin()
+    norm(0.0,0.0,1.0);v(a,b,f);v(d,b,f);v(d,e,f);v(a,e,f)
+    norm(0.0,0.0,-1.0);v(d,b,c);v(a,b,c);v(a,e,c);v(d,e,c)
+    norm(1.0,0.0,0.0);v(d,b,f);v(d,b,c);v(d,e,c);v(d,e,f)
+    norm(-1.0,0.0,0.0);v(a,b,c);v(a,b,f);v(a,e,f);v(a,e,c)
+    norm(0.0,1.0,0.0);v(a,e,f);v(d,e,f);v(d,e,c);v(a,e,c)
+    norm(0.0,-1.0,0.0);v(a,b,c);v(d,b,c);v(d,b,f);v(a,b,f)
+    end()
+}

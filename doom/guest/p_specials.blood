@@ -1,0 +1,2615 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / p_spec
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_P_InitPicAnims()->u32 needs {Bus,std.Unsafe} {
+    let v_i_0=0u32
+    let v_arrayidx=0u32
+    let v_startname=0u32
+    let v_startname14=0u32
+    let v_call28_sink=0u32
+    let v34=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                write32(g_lastanim,g_anims)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                v_arrayidx=(g_animdefs+v_i_0*28u32)
+                let v4=read32(v_arrayidx)
+                match v4 {
+                    4294967295=>{
+                        section=10
+                        continue
+                    }
+                    0=>{
+                        section=4
+                        continue
+                    }
+                    _=>{
+                        section=2
+                        continue
+                    }
+                }
+            }
+            2=>{
+                v_startname=(v_arrayidx+13u32)
+                let v_call=d_R_CheckTextureNumForName(v_startname)
+                let v_cmp4=flag(v_call==0xffffffffu32)
+                if v_cmp4!=0 {
+                    section=9
+                    continue
+                } else {
+                    let v_endname=(v_arrayidx+4u32)
+                    let v_call8=d_R_TextureNumForName(v_endname)
+                    let v12=read32(g_lastanim)
+                    let v_picnum=(v12+4u32)
+                    write32(v_picnum,v_call8)
+                    let v_call12=d_R_TextureNumForName(v_startname)
+                    let next_v_call28_sink=v_call12
+                    v_call28_sink=next_v_call28_sink
+                    section=6
+                    continue
+                }
+            }
+            4=>{
+                v_startname14=(v_arrayidx+13u32)
+                let v_call16=d_W_CheckNumForName(v_startname14)
+                let v_cmp17=flag(v_call16==0xffffffffu32)
+                if v_cmp17!=0 {
+                    section=9
+                    continue
+                } else {
+                    let v_endname21=(v_arrayidx+4u32)
+                    let v_call23=d_R_FlatNumForName(v_endname21)
+                    let v23=read32(g_lastanim)
+                    let v_picnum24=(v23+4u32)
+                    write32(v_picnum24,v_call23)
+                    let v_call28=d_R_FlatNumForName(v_startname14)
+                    let next_v_call28_sink=v_call28
+                    v_call28_sink=next_v_call28_sink
+                    section=6
+                    continue
+                }
+            }
+            6=>{
+                let v29=read32(g_lastanim)
+                let v_basepic29=(v29+8u32)
+                write32(v_basepic29,v_call28_sink)
+                let v32=read32(v_arrayidx)
+                write32(v29,v32)
+                v34=read32(g_lastanim)
+                let v_picnum34=(v34+4u32)
+                let v36=read32(v_picnum34)
+                let v_basepic35=(v34+8u32)
+                let v38=read32(v_basepic35)
+                let v_sub=(v36-v38)
+                let v_add=(v_sub+1u32)
+                let v_numpics=(v34+12u32)
+                write32(v_numpics,v_add)
+                let v_cmp37=flag((v_add).to_i32()<(2u32).to_i32())
+                if v_cmp37!=0 {
+                    let v_startname40=(v_arrayidx+13u32)
+                    let v_endname43=(v_arrayidx+4u32)
+                    let _=d_I_Error(g__str_843,v_startname40,v_endname43,0u32)
+                    let _=Bus.trap(23,0,0,0,0,0,0,0)
+                    return 0u32
+                } else {
+                    let v_speed=(v_arrayidx+24u32)
+                    let v50=read32(v_speed)
+                    let v_speed47=(v34+16u32)
+                    write32(v_speed47,v50)
+                    let v_incdec_ptr=(v34+20u32)
+                    write32(g_lastanim,v_incdec_ptr)
+                    section=9
+                    continue
+                }
+            }
+            9=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            10=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_getSide(arg_currentSector:u32,arg_line:u32,arg_side:u32)->u32 needs {Bus,std.Unsafe} {
+    let v3=read32(g_sides)
+    let v4=read32(g_sectors)
+    let v_lines=((v4+84u32)+arg_currentSector*88u32)
+    let v6=read32(v_lines)
+    let v_arrayidx1=(v6+arg_line*4u32)
+    let v8=read32(v_arrayidx1)
+    let v_sidenum=(v8+22u32)
+    let v_arrayidx2=(v_sidenum+arg_side*2u32)
+    let v11=read16(v_arrayidx2)
+    let v_idxprom=(v11).to_i16().to_i32().to_u32()
+    let v_arrayidx3=(v3+v_idxprom*20u32)
+    return v_arrayidx3
+}
+
+@overflow(wrap)
+fn d_getSector(arg_currentSector:u32,arg_line:u32,arg_side:u32)->u32 needs {Bus,std.Unsafe} {
+    let v3=read32(g_sides)
+    let v4=read32(g_sectors)
+    let v_lines=((v4+84u32)+arg_currentSector*88u32)
+    let v6=read32(v_lines)
+    let v_arrayidx1=(v6+arg_line*4u32)
+    let v8=read32(v_arrayidx1)
+    let v_sidenum=(v8+22u32)
+    let v_arrayidx2=(v_sidenum+arg_side*2u32)
+    let v11=read16(v_arrayidx2)
+    let v_idxprom=(v11).to_i16().to_i32().to_u32()
+    let v_sector=((v3+16u32)+v_idxprom*20u32)
+    let v14=read32(v_sector)
+    return v14
+}
+
+@overflow(wrap)
+fn d_twoSided(arg_sector:u32,arg_line:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=read32(g_sectors)
+    let v_lines=((v2+84u32)+arg_sector*88u32)
+    let v4=read32(v_lines)
+    let v_arrayidx1=(v4+arg_line*4u32)
+    let v6=read32(v_arrayidx1)
+    let v_flags=(v6+16u32)
+    let v8=read16(v_flags)
+    let v9=((v8&4u32)&65535u32)
+    let v_and=v9
+    return v_and
+}
+
+@overflow(wrap)
+fn d_getNextSector(arg_line:u32,arg_sec:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_flags=(arg_line+16u32)
+                let v3=read16(v_flags)
+                let v4=((v3&4u32)&65535u32)
+                let v_tobool_not=flag(v4==0u32)
+                if v_tobool_not!=0 {
+                    let next_v_retval_0=0u32
+                    v_retval_0=next_v_retval_0
+                    section=3
+                    continue
+                } else {
+                    let v_frontsector=(arg_line+48u32)
+                    let v8=read32(v_frontsector)
+                    let v_cmp=flag(v8==arg_sec)
+                    if v_cmp!=0 {
+                        let v_backsector=(arg_line+52u32)
+                        let v12=read32(v_backsector)
+                        let next_v_retval_0=v12
+                        v_retval_0=next_v_retval_0
+                        section=3
+                        continue
+                    } else {
+                        let next_v_retval_0=v8
+                        v_retval_0=next_v_retval_0
+                        section=3
+                        continue
+                    }
+                }
+            }
+            3=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindLowestFloorSurrounding(arg_sec:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lines=0u32
+    let v_smax=0u32
+    let v_i_0=0u32
+    let v_floor_0=0u32
+    let v_call=0u32
+    let v_floor_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v1=read32(arg_sec)
+                let v_linecount=(arg_sec+80u32)
+                let v3=read32(v_linecount)
+                v_lines=(arg_sec+84u32)
+                v_smax=smax(v3,0u32)
+                let next_v_i_0=0u32
+                let next_v_floor_0=v1
+                v_i_0=next_v_i_0
+                v_floor_0=next_v_floor_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return v_floor_0
+                } else {
+                    let v11=read32(v_lines)
+                    let v_arrayidx=(v11+v_i_0*4u32)
+                    let v13=read32(v_arrayidx)
+                    v_call=d_getNextSector(v13,arg_sec)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_floor_1=v_floor_0
+                        v_floor_1=next_v_floor_1
+                        section=4
+                        continue
+                    } else {
+                        let v17=read32(v_call)
+                        let v_spec_select=smin(v17,v_floor_0)
+                        let next_v_floor_1=v_spec_select
+                        v_floor_1=next_v_floor_1
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                let next_v_floor_0=v_floor_1
+                v_i_0=next_v_i_0
+                v_floor_0=next_v_floor_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindHighestFloorSurrounding(arg_sec:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lines=0u32
+    let v_smax=0u32
+    let v_i_0=0u32
+    let v_floor_0=0u32
+    let v_call=0u32
+    let v_floor_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_linecount=(arg_sec+80u32)
+                let v2=read32(v_linecount)
+                v_lines=(arg_sec+84u32)
+                v_smax=smax(v2,0u32)
+                let next_v_i_0=0u32
+                let next_v_floor_0=0xfe0c0000u32
+                v_i_0=next_v_i_0
+                v_floor_0=next_v_floor_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return v_floor_0
+                } else {
+                    let v10=read32(v_lines)
+                    let v_arrayidx=(v10+v_i_0*4u32)
+                    let v12=read32(v_arrayidx)
+                    v_call=d_getNextSector(v12,arg_sec)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_floor_1=v_floor_0
+                        v_floor_1=next_v_floor_1
+                        section=4
+                        continue
+                    } else {
+                        let v16=read32(v_call)
+                        let v_spec_select=smax(v16,v_floor_0)
+                        let next_v_floor_1=v_spec_select
+                        v_floor_1=next_v_floor_1
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                let next_v_floor_0=v_floor_1
+                v_i_0=next_v_i_0
+                v_floor_0=next_v_floor_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindNextHighestFloor(arg_sec:u32,arg_currentheight:u32)->u32 needs {Bus,std.Unsafe} {
+    let mark=read32(stack_top)
+    let v_heightlist=0u32
+    let v_lines=0u32
+    let v_smax=0u32
+    let v_h_0=0u32
+    let v_i_0=0u32
+    let v_call=0u32
+    let v19=0u32
+    let v_h_1=0u32
+    let v_h_2=0u32
+    let v_h_350=0u32
+    let v_smax53=0u32
+    let v_min_0=0u32
+    let v_i_1=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_heightlist=reserve(80u32*1u32)
+                let v_linecount=(arg_sec+80u32)
+                let v5=read32(v_linecount)
+                v_lines=(arg_sec+84u32)
+                v_smax=smax(v5,0u32)
+                let next_v_h_0=0u32
+                let next_v_i_0=0u32
+                v_h_0=next_v_h_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    let v_tobool11_not=flag(v_h_0==0u32)
+                    if v_tobool11_not!=0 {
+                        let next_v_retval_0=arg_currentheight
+                        v_retval_0=next_v_retval_0
+                        section=12
+                        continue
+                    } else {
+                        let next_v_h_350=v_h_0
+                        v_h_350=next_v_h_350
+                        section=9
+                        continue
+                    }
+                } else {
+                    let v13=read32(v_lines)
+                    let v_arrayidx=(v13+v_i_0*4u32)
+                    let v15=read32(v_arrayidx)
+                    v_call=d_getNextSector(v15,arg_sec)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_h_2=v_h_0
+                        v_h_2=next_v_h_2
+                        section=7
+                        continue
+                    } else {
+                        v19=read32(v_call)
+                        let v_cmp1=flag((v19).to_i32()>(arg_currentheight).to_i32())
+                        if v_cmp1!=0 {
+                            let v_inc=(v_h_0+1u32)
+                            let v_arrayidx4=(v_heightlist+v_h_0*4u32)
+                            write32(v_arrayidx4,v19)
+                            let next_v_h_1=v_inc
+                            v_h_1=next_v_h_1
+                            section=5
+                            continue
+                        } else {
+                            let next_v_h_1=v_h_0
+                            v_h_1=next_v_h_1
+                            section=5
+                            continue
+                        }
+                    }
+                }
+            }
+            5=>{
+                let v_cmp6=flag((v_h_1).to_i32()>(19u32).to_i32())
+                if v_cmp6!=0 {
+                    let next_v_h_350=v_h_1
+                    v_h_350=next_v_h_350
+                    section=9
+                    continue
+                } else {
+                    let next_v_h_2=v_h_1
+                    v_h_2=next_v_h_2
+                    section=7
+                    continue
+                }
+            }
+            7=>{
+                let v_inc10=(v_i_0+1u32)
+                let next_v_h_0=v_h_2
+                let next_v_i_0=v_inc10
+                v_h_0=next_v_h_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            9=>{
+                let v37=read32(v_heightlist)
+                v_smax53=smax(v_h_350,1u32)
+                let next_v_min_0=v37
+                let next_v_i_1=1u32
+                v_min_0=next_v_min_0
+                v_i_1=next_v_i_1
+                section=10
+                continue
+            }
+            10=>{
+                let v_exitcond54_not=flag(v_i_1==v_smax53)
+                if v_exitcond54_not!=0 {
+                    let next_v_retval_0=v_min_0
+                    v_retval_0=next_v_retval_0
+                    section=12
+                    continue
+                } else {
+                    let v_arrayidx18=(v_heightlist+v_i_1*4u32)
+                    let v45=read32(v_arrayidx18)
+                    let v_spec_select=smin(v45,v_min_0)
+                    let v_inc24=(v_i_1+1u32)
+                    let next_v_min_0=v_spec_select
+                    let next_v_i_1=v_inc24
+                    v_min_0=next_v_min_0
+                    v_i_1=next_v_i_1
+                    section=10
+                    continue
+                }
+            }
+            12=>{
+                write32(stack_top,mark)
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindLowestCeilingSurrounding(arg_sec:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lines=0u32
+    let v_smax=0u32
+    let v_i_0=0u32
+    let v_height_0=0u32
+    let v_call=0u32
+    let v_height_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_linecount=(arg_sec+80u32)
+                let v2=read32(v_linecount)
+                v_lines=(arg_sec+84u32)
+                v_smax=smax(v2,0u32)
+                let next_v_i_0=0u32
+                let next_v_height_0=0x7fffffffu32
+                v_i_0=next_v_i_0
+                v_height_0=next_v_height_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return v_height_0
+                } else {
+                    let v10=read32(v_lines)
+                    let v_arrayidx=(v10+v_i_0*4u32)
+                    let v12=read32(v_arrayidx)
+                    v_call=d_getNextSector(v12,arg_sec)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_height_1=v_height_0
+                        v_height_1=next_v_height_1
+                        section=4
+                        continue
+                    } else {
+                        let v_ceilingheight=(v_call+4u32)
+                        let v17=read32(v_ceilingheight)
+                        let v_spec_select=smin(v17,v_height_0)
+                        let next_v_height_1=v_spec_select
+                        v_height_1=next_v_height_1
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                let next_v_height_0=v_height_1
+                v_i_0=next_v_i_0
+                v_height_0=next_v_height_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindHighestCeilingSurrounding(arg_sec:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lines=0u32
+    let v_smax=0u32
+    let v_i_0=0u32
+    let v_height_0=0u32
+    let v_call=0u32
+    let v_height_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_linecount=(arg_sec+80u32)
+                let v2=read32(v_linecount)
+                v_lines=(arg_sec+84u32)
+                v_smax=smax(v2,0u32)
+                let next_v_i_0=0u32
+                let next_v_height_0=0u32
+                v_i_0=next_v_i_0
+                v_height_0=next_v_height_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return v_height_0
+                } else {
+                    let v10=read32(v_lines)
+                    let v_arrayidx=(v10+v_i_0*4u32)
+                    let v12=read32(v_arrayidx)
+                    v_call=d_getNextSector(v12,arg_sec)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_height_1=v_height_0
+                        v_height_1=next_v_height_1
+                        section=4
+                        continue
+                    } else {
+                        let v_ceilingheight=(v_call+4u32)
+                        let v17=read32(v_ceilingheight)
+                        let v_spec_select=smax(v17,v_height_0)
+                        let next_v_height_1=v_spec_select
+                        v_height_1=next_v_height_1
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                let next_v_height_0=v_height_1
+                v_i_0=next_v_i_0
+                v_height_0=next_v_height_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindSectorFromLineTag(arg_line:u32,arg_start:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=0u32
+    let v3=0u32
+    let v_tag1=0u32
+    let v_i_0_in=0u32
+    let v_i_0=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v2=read32(g_numsectors)
+                v3=read32(g_sectors)
+                v_tag1=(arg_line+20u32)
+                let next_v_i_0_in=arg_start
+                v_i_0_in=next_v_i_0_in
+                section=1
+                continue
+            }
+            1=>{
+                v_i_0=(v_i_0_in+1u32)
+                let v_cmp=flag((v_i_0).to_i32()<(v2).to_i32())
+                if v_cmp!=0 {
+                    let v_tag=((v3+16u32)+v_i_0*88u32)
+                    let v11=read16(v_tag)
+                    let v12=read16(v_tag1)
+                    let v_cmp3=flag(v11==v12)
+                    if v_cmp3!=0 {
+                        let next_v_retval_0=v_i_0
+                        v_retval_0=next_v_retval_0
+                        section=3
+                        continue
+                    } else {
+                        let next_v_i_0_in=v_i_0
+                        v_i_0_in=next_v_i_0_in
+                        section=1
+                        continue
+                    }
+                } else {
+                    let next_v_retval_0=0xffffffffu32
+                    v_retval_0=next_v_retval_0
+                    section=3
+                    continue
+                }
+            }
+            3=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FindMinSurroundingLight(arg_sector:u32,arg_max:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lines=0u32
+    let v_smax=0u32
+    let v_min_0=0u32
+    let v_i_0=0u32
+    let v_call=0u32
+    let v_min_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_linecount=(arg_sector+80u32)
+                let v3=read32(v_linecount)
+                v_lines=(arg_sector+84u32)
+                v_smax=smax(v3,0u32)
+                let next_v_min_0=arg_max
+                let next_v_i_0=0u32
+                v_min_0=next_v_min_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return v_min_0
+                } else {
+                    let v11=read32(v_lines)
+                    let v_arrayidx=(v11+v_i_0*4u32)
+                    let v13=read32(v_arrayidx)
+                    v_call=d_getNextSector(v13,arg_sector)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_min_1=v_min_0
+                        v_min_1=next_v_min_1
+                        section=4
+                        continue
+                    } else {
+                        let v_lightlevel=(v_call+12u32)
+                        let v18=read16(v_lightlevel)
+                        let v_conv=(v18).to_i16().to_i32().to_u32()
+                        let v_spec_select=smin(v_min_0,v_conv)
+                        let next_v_min_1=v_spec_select
+                        v_min_1=next_v_min_1
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_min_0=v_min_1
+                let next_v_i_0=v_inc
+                v_min_0=next_v_min_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_CrossSpecialLine(arg_linenum:u32,arg_side:u32,arg_thing:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_arrayidx=0u32
+    let v_tobool_not=0u32
+    let v18=0u32
+    let v_special6=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v3=read32(g_lines)
+                v_arrayidx=(v3+arg_linenum*64u32)
+                let v_player=(arg_thing+132u32)
+                let v6=read32(v_player)
+                v_tobool_not=flag(v6==0u32)
+                if v_tobool_not!=0 {
+                    let v_type=(arg_thing+88u32)
+                    let v13=read32(v_type)
+                    match v13 {
+                        33=>{
+                            section=79
+                            continue
+                        }
+                        34=>{
+                            section=79
+                            continue
+                        }
+                        35=>{
+                            section=79
+                            continue
+                        }
+                        31=>{
+                            section=79
+                            continue
+                        }
+                        32=>{
+                            section=79
+                            continue
+                        }
+                        16=>{
+                            section=79
+                            continue
+                        }
+                        _=>{
+                            section=3
+                            continue
+                        }
+                    }
+                } else {
+                    let v_special6_phi_trans_insert=(v_arrayidx+18u32)
+                    let v__pre=read16(v_special6_phi_trans_insert)
+                    let next_v18=v__pre
+                    v18=next_v18
+                    section=4
+                    continue
+                }
+            }
+            3=>{
+                let v_special=(v_arrayidx+18u32)
+                let v16=read16(v_special)
+                match v16 {
+                    39=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    97=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    125=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    126=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    4=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    10=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    88=>{
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        let next_v18=v16
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        v18=next_v18
+                        section=4
+                        continue
+                    }
+                    _=>{
+                        section=79
+                        continue
+                    }
+                }
+            }
+            4=>{
+                v_special6=(v_arrayidx+18u32)
+                match v18 {
+                    2=>{
+                        section=5
+                        continue
+                    }
+                    3=>{
+                        section=6
+                        continue
+                    }
+                    4=>{
+                        section=7
+                        continue
+                    }
+                    5=>{
+                        section=8
+                        continue
+                    }
+                    6=>{
+                        section=9
+                        continue
+                    }
+                    8=>{
+                        section=10
+                        continue
+                    }
+                    10=>{
+                        section=11
+                        continue
+                    }
+                    12=>{
+                        section=12
+                        continue
+                    }
+                    13=>{
+                        section=13
+                        continue
+                    }
+                    16=>{
+                        section=14
+                        continue
+                    }
+                    17=>{
+                        section=15
+                        continue
+                    }
+                    19=>{
+                        section=16
+                        continue
+                    }
+                    22=>{
+                        section=17
+                        continue
+                    }
+                    25=>{
+                        section=18
+                        continue
+                    }
+                    30=>{
+                        section=19
+                        continue
+                    }
+                    35=>{
+                        section=20
+                        continue
+                    }
+                    36=>{
+                        section=21
+                        continue
+                    }
+                    37=>{
+                        section=22
+                        continue
+                    }
+                    38=>{
+                        section=23
+                        continue
+                    }
+                    39=>{
+                        section=24
+                        continue
+                    }
+                    40=>{
+                        section=25
+                        continue
+                    }
+                    44=>{
+                        section=26
+                        continue
+                    }
+                    52=>{
+                        section=27
+                        continue
+                    }
+                    53=>{
+                        section=28
+                        continue
+                    }
+                    54=>{
+                        section=29
+                        continue
+                    }
+                    56=>{
+                        section=30
+                        continue
+                    }
+                    57=>{
+                        section=31
+                        continue
+                    }
+                    58=>{
+                        section=32
+                        continue
+                    }
+                    59=>{
+                        section=33
+                        continue
+                    }
+                    104=>{
+                        section=34
+                        continue
+                    }
+                    108=>{
+                        section=35
+                        continue
+                    }
+                    109=>{
+                        section=36
+                        continue
+                    }
+                    100=>{
+                        section=37
+                        continue
+                    }
+                    110=>{
+                        section=38
+                        continue
+                    }
+                    119=>{
+                        section=39
+                        continue
+                    }
+                    121=>{
+                        section=40
+                        continue
+                    }
+                    124=>{
+                        section=41
+                        continue
+                    }
+                    125=>{
+                        section=42
+                        continue
+                    }
+                    130=>{
+                        section=44
+                        continue
+                    }
+                    141=>{
+                        section=45
+                        continue
+                    }
+                    72=>{
+                        section=46
+                        continue
+                    }
+                    73=>{
+                        section=47
+                        continue
+                    }
+                    74=>{
+                        section=48
+                        continue
+                    }
+                    75=>{
+                        section=49
+                        continue
+                    }
+                    76=>{
+                        section=50
+                        continue
+                    }
+                    77=>{
+                        section=51
+                        continue
+                    }
+                    79=>{
+                        section=52
+                        continue
+                    }
+                    80=>{
+                        section=53
+                        continue
+                    }
+                    81=>{
+                        section=54
+                        continue
+                    }
+                    82=>{
+                        section=55
+                        continue
+                    }
+                    83=>{
+                        section=56
+                        continue
+                    }
+                    84=>{
+                        section=57
+                        continue
+                    }
+                    86=>{
+                        section=58
+                        continue
+                    }
+                    87=>{
+                        section=59
+                        continue
+                    }
+                    88=>{
+                        section=60
+                        continue
+                    }
+                    89=>{
+                        section=61
+                        continue
+                    }
+                    90=>{
+                        section=62
+                        continue
+                    }
+                    91=>{
+                        section=63
+                        continue
+                    }
+                    92=>{
+                        section=64
+                        continue
+                    }
+                    93=>{
+                        section=65
+                        continue
+                    }
+                    94=>{
+                        section=66
+                        continue
+                    }
+                    95=>{
+                        section=67
+                        continue
+                    }
+                    96=>{
+                        section=68
+                        continue
+                    }
+                    97=>{
+                        section=69
+                        continue
+                    }
+                    98=>{
+                        section=70
+                        continue
+                    }
+                    105=>{
+                        section=71
+                        continue
+                    }
+                    106=>{
+                        section=72
+                        continue
+                    }
+                    107=>{
+                        section=73
+                        continue
+                    }
+                    120=>{
+                        section=74
+                        continue
+                    }
+                    126=>{
+                        section=75
+                        continue
+                    }
+                    128=>{
+                        section=77
+                        continue
+                    }
+                    129=>{
+                        section=78
+                        continue
+                    }
+                    _=>{
+                        section=79
+                        continue
+                    }
+                }
+            }
+            5=>{
+                let _=d_EV_DoDoor(v_arrayidx,3u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            6=>{
+                let _=d_EV_DoDoor(v_arrayidx,2u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            7=>{
+                let _=d_EV_DoDoor(v_arrayidx,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            8=>{
+                let _=d_EV_DoFloor(v_arrayidx,3u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            9=>{
+                let _=d_EV_DoCeiling(v_arrayidx,4u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            10=>{
+                let _=d_EV_BuildStairs(v_arrayidx,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            11=>{
+                let _=d_EV_DoPlat(v_arrayidx,1u32,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            12=>{
+                let _=d_EV_LightTurnOn(v_arrayidx,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            13=>{
+                let _=d_EV_LightTurnOn(v_arrayidx,255u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            14=>{
+                let _=d_EV_DoDoor(v_arrayidx,1u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            15=>{
+                let _=d_EV_StartLightStrobing(v_arrayidx)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            16=>{
+                let _=d_EV_DoFloor(v_arrayidx,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            17=>{
+                let _=d_EV_DoPlat(v_arrayidx,3u32,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            18=>{
+                let _=d_EV_DoCeiling(v_arrayidx,3u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            19=>{
+                let _=d_EV_DoFloor(v_arrayidx,5u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            20=>{
+                let _=d_EV_LightTurnOn(v_arrayidx,35u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            21=>{
+                let _=d_EV_DoFloor(v_arrayidx,2u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            22=>{
+                let _=d_EV_DoFloor(v_arrayidx,6u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            23=>{
+                let _=d_EV_DoFloor(v_arrayidx,1u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            24=>{
+                let _=d_EV_Teleport(v_arrayidx,arg_side,arg_thing)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            25=>{
+                let _=d_EV_DoCeiling(v_arrayidx,1u32)
+                let _=d_EV_DoFloor(v_arrayidx,1u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            26=>{
+                let _=d_EV_DoCeiling(v_arrayidx,2u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            27=>{
+                let _=d_G_ExitLevel()
+                section=79
+                continue
+            }
+            28=>{
+                let _=d_EV_DoPlat(v_arrayidx,0u32,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            29=>{
+                let _=d_EV_StopPlat(v_arrayidx)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            30=>{
+                let _=d_EV_DoFloor(v_arrayidx,9u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            31=>{
+                let _=d_EV_CeilingCrushStop(v_arrayidx)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            32=>{
+                let _=d_EV_DoFloor(v_arrayidx,7u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            33=>{
+                let _=d_EV_DoFloor(v_arrayidx,8u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            34=>{
+                let _=d_EV_TurnTagLightsOff(v_arrayidx)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            35=>{
+                let _=d_EV_DoDoor(v_arrayidx,5u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            36=>{
+                let _=d_EV_DoDoor(v_arrayidx,6u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            37=>{
+                let _=d_EV_BuildStairs(v_arrayidx,1u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            38=>{
+                let _=d_EV_DoDoor(v_arrayidx,7u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            39=>{
+                let _=d_EV_DoFloor(v_arrayidx,4u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            40=>{
+                let _=d_EV_DoPlat(v_arrayidx,4u32,0u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            41=>{
+                let _=d_G_SecretExitLevel()
+                section=79
+                continue
+            }
+            42=>{
+                if v_tobool_not!=0 {
+                    let _=d_EV_Teleport(v_arrayidx,arg_side,arg_thing)
+                    write16(v_special6,0u32)
+                    section=79
+                    continue
+                } else {
+                    section=79
+                    continue
+                }
+            }
+            44=>{
+                let _=d_EV_DoFloor(v_arrayidx,10u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            45=>{
+                let _=d_EV_DoCeiling(v_arrayidx,5u32)
+                write16(v_special6,0u32)
+                section=79
+                continue
+            }
+            46=>{
+                let _=d_EV_DoCeiling(v_arrayidx,2u32)
+                section=79
+                continue
+            }
+            47=>{
+                let _=d_EV_DoCeiling(v_arrayidx,3u32)
+                section=79
+                continue
+            }
+            48=>{
+                let _=d_EV_CeilingCrushStop(v_arrayidx)
+                section=79
+                continue
+            }
+            49=>{
+                let _=d_EV_DoDoor(v_arrayidx,2u32)
+                section=79
+                continue
+            }
+            50=>{
+                let _=d_EV_DoDoor(v_arrayidx,1u32)
+                section=79
+                continue
+            }
+            51=>{
+                let _=d_EV_DoCeiling(v_arrayidx,4u32)
+                section=79
+                continue
+            }
+            52=>{
+                let _=d_EV_LightTurnOn(v_arrayidx,35u32)
+                section=79
+                continue
+            }
+            53=>{
+                let _=d_EV_LightTurnOn(v_arrayidx,0u32)
+                section=79
+                continue
+            }
+            54=>{
+                let _=d_EV_LightTurnOn(v_arrayidx,255u32)
+                section=79
+                continue
+            }
+            55=>{
+                let _=d_EV_DoFloor(v_arrayidx,1u32)
+                section=79
+                continue
+            }
+            56=>{
+                let _=d_EV_DoFloor(v_arrayidx,0u32)
+                section=79
+                continue
+            }
+            57=>{
+                let _=d_EV_DoFloor(v_arrayidx,6u32)
+                section=79
+                continue
+            }
+            58=>{
+                let _=d_EV_DoDoor(v_arrayidx,3u32)
+                section=79
+                continue
+            }
+            59=>{
+                let _=d_EV_DoPlat(v_arrayidx,0u32,0u32)
+                section=79
+                continue
+            }
+            60=>{
+                let _=d_EV_DoPlat(v_arrayidx,1u32,0u32)
+                section=79
+                continue
+            }
+            61=>{
+                let _=d_EV_StopPlat(v_arrayidx)
+                section=79
+                continue
+            }
+            62=>{
+                let _=d_EV_DoDoor(v_arrayidx,0u32)
+                section=79
+                continue
+            }
+            63=>{
+                let _=d_EV_DoFloor(v_arrayidx,3u32)
+                section=79
+                continue
+            }
+            64=>{
+                let _=d_EV_DoFloor(v_arrayidx,7u32)
+                section=79
+                continue
+            }
+            65=>{
+                let _=d_EV_DoFloor(v_arrayidx,8u32)
+                section=79
+                continue
+            }
+            66=>{
+                let _=d_EV_DoFloor(v_arrayidx,9u32)
+                section=79
+                continue
+            }
+            67=>{
+                let _=d_EV_DoPlat(v_arrayidx,3u32,0u32)
+                section=79
+                continue
+            }
+            68=>{
+                let _=d_EV_DoFloor(v_arrayidx,5u32)
+                section=79
+                continue
+            }
+            69=>{
+                let _=d_EV_Teleport(v_arrayidx,arg_side,arg_thing)
+                section=79
+                continue
+            }
+            70=>{
+                let _=d_EV_DoFloor(v_arrayidx,2u32)
+                section=79
+                continue
+            }
+            71=>{
+                let _=d_EV_DoDoor(v_arrayidx,5u32)
+                section=79
+                continue
+            }
+            72=>{
+                let _=d_EV_DoDoor(v_arrayidx,6u32)
+                section=79
+                continue
+            }
+            73=>{
+                let _=d_EV_DoDoor(v_arrayidx,7u32)
+                section=79
+                continue
+            }
+            74=>{
+                let _=d_EV_DoPlat(v_arrayidx,4u32,0u32)
+                section=79
+                continue
+            }
+            75=>{
+                if v_tobool_not!=0 {
+                    let _=d_EV_Teleport(v_arrayidx,arg_side,arg_thing)
+                    section=79
+                    continue
+                } else {
+                    section=79
+                    continue
+                }
+            }
+            77=>{
+                let _=d_EV_DoFloor(v_arrayidx,4u32)
+                section=79
+                continue
+            }
+            78=>{
+                let _=d_EV_DoFloor(v_arrayidx,10u32)
+                section=79
+                continue
+            }
+            79=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_ShootSpecialLine(arg_thing:u32,arg_line:u32)->u32 needs {Bus,std.Unsafe} {
+    let v6=0u32
+    let v__sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_player=(arg_thing+132u32)
+                let v3=read32(v_player)
+                let v_tobool_not=flag(v3==0u32)
+                let v_special=(arg_line+18u32)
+                v6=read16(v_special)
+                if v_tobool_not!=0 {
+                    let v_cond=flag(v6==46u32)
+                    if v_cond!=0 {
+                        section=4
+                        continue
+                    } else {
+                        section=7
+                        continue
+                    }
+                } else {
+                    match v6 {
+                        24=>{
+                            section=3
+                            continue
+                        }
+                        46=>{
+                            section=4
+                            continue
+                        }
+                        47=>{
+                            section=5
+                            continue
+                        }
+                        _=>{
+                            section=7
+                            continue
+                        }
+                    }
+                }
+            }
+            3=>{
+                let _=d_EV_DoFloor(arg_line,3u32)
+                let next_v__sink=0u32
+                v__sink=next_v__sink
+                section=6
+                continue
+            }
+            4=>{
+                let _=d_EV_DoDoor(arg_line,3u32)
+                let next_v__sink=1u32
+                v__sink=next_v__sink
+                section=6
+                continue
+            }
+            5=>{
+                let _=d_EV_DoPlat(arg_line,3u32,0u32)
+                let next_v__sink=0u32
+                v__sink=next_v__sink
+                section=6
+                continue
+            }
+            6=>{
+                let _=d_P_ChangeSwitchTexture(arg_line,v__sink)
+                section=7
+                continue
+            }
+            7=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_PlayerInSpecialSector(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let v1=0u32
+    let v4=0u32
+    let v_special=0u32
+    let v11=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v1=read32(arg_player)
+                let v_subsector=(v1+52u32)
+                let v3=read32(v_subsector)
+                v4=read32(v3)
+                let v_z=(v1+20u32)
+                let v6=read32(v_z)
+                let v7=read32(v4)
+                let v_cmp_not=flag(v6==v7)
+                if v_cmp_not!=0 {
+                    v_special=(v4+14u32)
+                    v11=read16(v_special)
+                    match v11 {
+                        5=>{
+                            section=2
+                            continue
+                        }
+                        7=>{
+                            section=5
+                            continue
+                        }
+                        16=>{
+                            section=8
+                            continue
+                        }
+                        4=>{
+                            section=8
+                            continue
+                        }
+                        9=>{
+                            section=12
+                            continue
+                        }
+                        11=>{
+                            section=13
+                            continue
+                        }
+                        _=>{
+                            section=17
+                            continue
+                        }
+                    }
+                } else {
+                    section=18
+                    continue
+                }
+            }
+            2=>{
+                let v_arrayidx=(arg_player+56u32)
+                let v14=read32(v_arrayidx)
+                let v_tobool_not=flag(v14==0u32)
+                if v_tobool_not!=0 {
+                    let v17=read32(g_leveltime)
+                    let v_and=(v17&31u32)
+                    let v_tobool4_not=flag(v_and==0u32)
+                    if v_tobool4_not!=0 {
+                        let _=d_P_DamageMobj(v1,0u32,0u32,10u32)
+                        section=18
+                        continue
+                    } else {
+                        section=18
+                        continue
+                    }
+                } else {
+                    section=18
+                    continue
+                }
+            }
+            5=>{
+                let v_arrayidx11=(arg_player+56u32)
+                let v24=read32(v_arrayidx11)
+                let v_tobool12_not=flag(v24==0u32)
+                if v_tobool12_not!=0 {
+                    let v27=read32(g_leveltime)
+                    let v_and14=(v27&31u32)
+                    let v_tobool15_not=flag(v_and14==0u32)
+                    if v_tobool15_not!=0 {
+                        let _=d_P_DamageMobj(v1,0u32,0u32,5u32)
+                        section=18
+                        continue
+                    } else {
+                        section=18
+                        continue
+                    }
+                } else {
+                    section=18
+                    continue
+                }
+            }
+            8=>{
+                let v_arrayidx22=(arg_player+56u32)
+                let v34=read32(v_arrayidx22)
+                let v_tobool23_not=flag(v34==0u32)
+                if v_tobool23_not!=0 {
+                    section=10
+                    continue
+                } else {
+                    let v_call=d_P_Random()
+                    let v_cmp24=flag((v_call).to_i32()<(5u32).to_i32())
+                    if v_cmp24!=0 {
+                        section=10
+                        continue
+                    } else {
+                        section=18
+                        continue
+                    }
+                }
+            }
+            10=>{
+                let v40=read32(g_leveltime)
+                let v_and27=(v40&31u32)
+                let v_tobool28_not=flag(v_and27==0u32)
+                if v_tobool28_not!=0 {
+                    let v44=read32(arg_player)
+                    let _=d_P_DamageMobj(v44,0u32,0u32,20u32)
+                    section=18
+                    continue
+                } else {
+                    section=18
+                    continue
+                }
+            }
+            12=>{
+                let v_secretcount=(arg_player+212u32)
+                let v48=read32(v_secretcount)
+                let v_inc=(v48+1u32)
+                write32(v_secretcount,v_inc)
+                write16(v_special,0u32)
+                section=18
+                continue
+            }
+            13=>{
+                let v_cheats=(arg_player+196u32)
+                let v54=read32(v_cheats)
+                let v_and36=(v54&0xfffffffdu32)
+                write32(v_cheats,v_and36)
+                let v57=read32(g_leveltime)
+                let v_and37=(v57&31u32)
+                let v_tobool38_not=flag(v_and37==0u32)
+                if v_tobool38_not!=0 {
+                    let _=d_P_DamageMobj(v1,0u32,0u32,20u32)
+                    section=15
+                    continue
+                } else {
+                    section=15
+                    continue
+                }
+            }
+            15=>{
+                let v_health=(arg_player+32u32)
+                let v64=read32(v_health)
+                let v_cmp42=flag((v64).to_i32()<(11u32).to_i32())
+                if v_cmp42!=0 {
+                    let _=d_G_ExitLevel()
+                    section=18
+                    continue
+                } else {
+                    section=18
+                    continue
+                }
+            }
+            17=>{
+                let v_conv=(v11).to_i16().to_i32().to_u32()
+                let _=d_I_Error(g__str_2_871,v_conv,0u32,0u32)
+                let _=Bus.trap(23,0,0,0,0,0,0,0)
+                return 0u32
+            }
+            18=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_UpdateSpecials()->u32 needs {Bus,std.Unsafe} {
+    let v_anim_0=0u32
+    let v_basepic=0u32
+    let v_numpics=0u32
+    let v_speed=0u32
+    let v22=0u32
+    let v_i_0=0u32
+    let v24=0u32
+    let v46=0u32
+    let v_i_1=0u32
+    let v52=0u32
+    let v67=0u32
+    let v_i_2=0u32
+    let v_arrayidx34=0u32
+    let v_btimer=0u32
+    let v75=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v0=read32(g_levelTimer)
+                let v_cmp=flag(v0==1u32)
+                if v_cmp!=0 {
+                    let v3=read32(g_levelTimeCount)
+                    let v_dec=(v3+0xffffffffu32)
+                    write32(g_levelTimeCount,v_dec)
+                    let v_tobool_not=flag(v_dec==0u32)
+                    if v_tobool_not!=0 {
+                        let _=d_G_ExitLevel()
+                        section=3
+                        continue
+                    } else {
+                        section=3
+                        continue
+                    }
+                } else {
+                    section=3
+                    continue
+                }
+            }
+            3=>{
+                let next_v_anim_0=g_anims
+                v_anim_0=next_v_anim_0
+                section=4
+                continue
+            }
+            4=>{
+                let v12=read32(g_lastanim)
+                let v_cmp3=flag(v_anim_0<v12)
+                if v_cmp3!=0 {
+                    v_basepic=(v_anim_0+8u32)
+                    let v18=read32(v_basepic)
+                    v_numpics=(v_anim_0+12u32)
+                    v_speed=(v_anim_0+16u32)
+                    let next_v22=v18
+                    let next_v_i_0=v18
+                    v22=next_v22
+                    v_i_0=next_v_i_0
+                    section=7
+                    continue
+                } else {
+                    let v__pre113=read16(g_numlinespecials)
+                    let next_v46=v__pre113
+                    let next_v_i_1=0u32
+                    v46=next_v46
+                    v_i_1=next_v_i_1
+                    section=10
+                    continue
+                }
+            }
+            7=>{
+                v24=read32(v_numpics)
+                let v_add=(v24+v22)
+                let v_cmp6=flag((v_i_0).to_i32()<(v_add).to_i32())
+                if v_cmp6!=0 {
+                    let v28=read32(g_leveltime)
+                    let v29=read32(v_speed)
+                    let v_div=((v28).to_i32()/(v29).to_i32()).to_u32()
+                    let v_add9=(v_div+v_i_0)
+                    let v_rem=((v_add9).to_i32()%(v24).to_i32()).to_u32()
+                    let v_add11=(v_rem+v22)
+                    let v34=read32(v_anim_0)
+                    let v_tobool12_not=flag(v34==0u32)
+                    let v_flattranslation_val=read32(g_flattranslation)
+                    let v_texturetranslation_val=read32(g_texturetranslation)
+                    let v38=if v_tobool12_not!=0 {v_flattranslation_val}else{v_texturetranslation_val}
+                    let v_arrayidx=(v38+v_i_0*4u32)
+                    write32(v_arrayidx,v_add11)
+                    let v_inc=(v_i_0+1u32)
+                    let v__pre114=read32(v_basepic)
+                    let next_v22=v__pre114
+                    let next_v_i_0=v_inc
+                    v22=next_v22
+                    v_i_0=next_v_i_0
+                    section=7
+                    continue
+                } else {
+                    let v_incdec_ptr=(v_anim_0+20u32)
+                    let next_v_anim_0=v_incdec_ptr
+                    v_anim_0=next_v_anim_0
+                    section=4
+                    continue
+                }
+            }
+            10=>{
+                let v_conv=(v46).to_i16().to_i32().to_u32()
+                let v_cmp19=flag((v_i_1).to_i32()<(v_conv).to_i32())
+                if v_cmp19!=0 {
+                    let v_arrayidx22=(g_linespeciallist+v_i_1*4u32)
+                    v52=read32(v_arrayidx22)
+                    let v_special=(v52+18u32)
+                    let v54=read16(v_special)
+                    let v_cond=flag(v54==48u32)
+                    if v_cond!=0 {
+                        let v57=read32(g_sides)
+                        let v_sidenum=(v52+22u32)
+                        let v59=read16(v_sidenum)
+                        let v_idxprom=(v59).to_i16().to_i32().to_u32()
+                        let v_arrayidx25=(v57+v_idxprom*20u32)
+                        let v62=read32(v_arrayidx25)
+                        let v_add26=(v62+0x10000u32)
+                        write32(v_arrayidx25,v_add26)
+                        let v__pre=read16(g_numlinespecials)
+                        let next_v67=v__pre
+                        v67=next_v67
+                        section=13
+                        continue
+                    } else {
+                        let next_v67=v46
+                        v67=next_v67
+                        section=13
+                        continue
+                    }
+                } else {
+                    let next_v_i_2=0u32
+                    v_i_2=next_v_i_2
+                    section=14
+                    continue
+                }
+            }
+            13=>{
+                let v_inc28=(v_i_1+1u32)
+                let next_v46=v67
+                let next_v_i_1=v_inc28
+                v46=next_v46
+                v_i_1=next_v_i_1
+                section=10
+                continue
+            }
+            14=>{
+                let v_exitcond_not=flag(v_i_2==16u32)
+                if v_exitcond_not!=0 {
+                    return 0u32
+                } else {
+                    v_arrayidx34=(g_buttonlist+v_i_2*20u32)
+                    v_btimer=(v_arrayidx34+12u32)
+                    v75=read32(v_btimer)
+                    let v_tobool35_not=flag(v75==0u32)
+                    if v_tobool35_not!=0 {
+                        section=22
+                        continue
+                    } else {
+                        let v_dec39=(v75+0xffffffffu32)
+                        write32(v_btimer,v_dec39)
+                        let v_tobool42_not=flag(v_dec39==0u32)
+                        if v_tobool42_not!=0 {
+                            let v_where=(v_arrayidx34+4u32)
+                            let v83=read32(v_where)
+                            match v83 {
+                                0=>{
+                                    section=18
+                                    continue
+                                }
+                                1=>{
+                                    section=19
+                                    continue
+                                }
+                                2=>{
+                                    section=20
+                                    continue
+                                }
+                                _=>{
+                                    section=21
+                                    continue
+                                }
+                            }
+                        } else {
+                            section=22
+                            continue
+                        }
+                    }
+                }
+            }
+            18=>{
+                let v_btexture=(v_arrayidx34+8u32)
+                let v86=read32(v_btexture)
+                let v_conv47=(v86&65535u32)
+                let v88=read32(g_sides)
+                let v89=read32(v_arrayidx34)
+                let v_sidenum50=(v89+22u32)
+                let v91=read16(v_sidenum50)
+                let v_idxprom52=(v91).to_i16().to_i32().to_u32()
+                let v_toptexture=((v88+8u32)+v_idxprom52*20u32)
+                write16(v_toptexture,v_conv47)
+                section=21
+                continue
+            }
+            19=>{
+                let v_btexture56=(v_arrayidx34+8u32)
+                let v97=read32(v_btexture56)
+                let v_conv57=(v97&65535u32)
+                let v99=read32(g_sides)
+                let v100=read32(v_arrayidx34)
+                let v_sidenum60=(v100+22u32)
+                let v102=read16(v_sidenum60)
+                let v_idxprom62=(v102).to_i16().to_i32().to_u32()
+                let v_midtexture=((v99+12u32)+v_idxprom62*20u32)
+                write16(v_midtexture,v_conv57)
+                section=21
+                continue
+            }
+            20=>{
+                let v_btexture66=(v_arrayidx34+8u32)
+                let v108=read32(v_btexture66)
+                let v_conv67=(v108&65535u32)
+                let v110=read32(g_sides)
+                let v111=read32(v_arrayidx34)
+                let v_sidenum70=(v111+22u32)
+                let v113=read16(v_sidenum70)
+                let v_idxprom72=(v113).to_i16().to_i32().to_u32()
+                let v_bottomtexture=((v110+10u32)+v_idxprom72*20u32)
+                write16(v_bottomtexture,v_conv67)
+                section=21
+                continue
+            }
+            21=>{
+                let v_soundorg=(v_arrayidx34+16u32)
+                let _=d_S_StartSound(v_soundorg,23u32)
+                let _=fill_bytes(v_arrayidx34,0u32,20u32)
+                section=22
+                continue
+            }
+            22=>{
+                let v_inc80=(v_i_2+1u32)
+                let next_v_i_2=v_inc80
+                v_i_2=next_v_i_2
+                section=14
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_EV_DoDonut(arg_line:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_rtn_0_ph_ph=0u32
+    let v_secnum_0_ph_ph=0u32
+    let v__ph=0u32
+    let v_rtn_0_ph=0u32
+    let v_secnum_0_ph=0u32
+    let v_secnum_0=0u32
+    let v_call=0u32
+    let v_arrayidx=0u32
+    let v_call2=0u32
+    let v_lines4=0u32
+    let v_smax=0u32
+    let v_i_0=0u32
+    let v34=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let next_v_rtn_0_ph_ph=0u32
+                let next_v_secnum_0_ph_ph=0xffffffffu32
+                v_rtn_0_ph_ph=next_v_rtn_0_ph_ph
+                v_secnum_0_ph_ph=next_v_secnum_0_ph_ph
+                section=1
+                continue
+            }
+            1=>{
+                v__ph=read32(g_sectors)
+                let next_v_rtn_0_ph=v_rtn_0_ph_ph
+                let next_v_secnum_0_ph=v_secnum_0_ph_ph
+                v_rtn_0_ph=next_v_rtn_0_ph
+                v_secnum_0_ph=next_v_secnum_0_ph
+                section=2
+                continue
+            }
+            2=>{
+                let next_v_secnum_0=v_secnum_0_ph
+                v_secnum_0=next_v_secnum_0
+                section=3
+                continue
+            }
+            3=>{
+                v_call=d_P_FindSectorFromLineTag(arg_line,v_secnum_0)
+                let v_cmp=flag((v_call).to_i32()>(0xffffffffu32).to_i32())
+                if v_cmp!=0 {
+                    v_arrayidx=(v__ph+v_call*88u32)
+                    let v_specialdata=(v_arrayidx+76u32)
+                    let v15=read32(v_specialdata)
+                    let v_tobool_not=flag(v15==0u32)
+                    if v_tobool_not!=0 {
+                        let v_lines=(v_arrayidx+84u32)
+                        let v19=read32(v_lines)
+                        let v20=read32(v19)
+                        v_call2=d_getNextSector(v20,v_arrayidx)
+                        let v_linecount=(v_call2+80u32)
+                        let v23=read32(v_linecount)
+                        v_lines4=(v_call2+84u32)
+                        v_smax=smax(v23,0u32)
+                        let next_v_i_0=0u32
+                        v_i_0=next_v_i_0
+                        section=6
+                        continue
+                    } else {
+                        let next_v_secnum_0=v_call
+                        v_secnum_0=next_v_secnum_0
+                        section=3
+                        continue
+                    }
+                } else {
+                    return v_rtn_0_ph
+                }
+            }
+            6=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    let next_v_rtn_0_ph=1u32
+                    let next_v_secnum_0_ph=v_call
+                    v_rtn_0_ph=next_v_rtn_0_ph
+                    v_secnum_0_ph=next_v_secnum_0_ph
+                    section=2
+                    continue
+                } else {
+                    let v30=read32(v_lines4)
+                    let v_arrayidx5=(v30+v_i_0*4u32)
+                    let v32=read32(v_arrayidx5)
+                    let v_backsector=(v32+52u32)
+                    v34=read32(v_backsector)
+                    let v_cmp10=flag(v34==v_arrayidx)
+                    let v_inc=(v_i_0+1u32)
+                    if v_cmp10!=0 {
+                        let next_v_i_0=v_inc
+                        v_i_0=next_v_i_0
+                        section=6
+                        continue
+                    } else {
+                        let v_specialdata_le_le=(v_arrayidx+76u32)
+                        let v_call16=d_Z_Malloc(44u32,51u32,0u32)
+                        let _=d_P_AddThinker(v_call16)
+                        let v_specialdata17=(v_call2+76u32)
+                        write32(v_specialdata17,v_call16)
+                        let v_function=(v_call16+8u32)
+                        write32(v_function,id_d_T_MoveFloor)
+                        let v_type=(v_call16+12u32)
+                        write32(v_type,11u32)
+                        let v_crush=(v_call16+16u32)
+                        write32(v_crush,0u32)
+                        let v_direction=(v_call16+24u32)
+                        write32(v_direction,1u32)
+                        let v_sector=(v_call16+20u32)
+                        write32(v_sector,v_call2)
+                        let v_speed=(v_call16+40u32)
+                        write32(v_speed,32768u32)
+                        let v_floorpic=(v34+8u32)
+                        let v56=read16(v_floorpic)
+                        let v_texture=(v_call16+32u32)
+                        write16(v_texture,v56)
+                        let v_newspecial=(v_call16+28u32)
+                        write32(v_newspecial,0u32)
+                        let v61=read32(v34)
+                        let v_floordestheight=(v_call16+36u32)
+                        write32(v_floordestheight,v61)
+                        let v_call19=d_Z_Malloc(44u32,51u32,0u32)
+                        let _=d_P_AddThinker(v_call19)
+                        write32(v_specialdata_le_le,v_call19)
+                        let v_function23=(v_call19+8u32)
+                        write32(v_function23,id_d_T_MoveFloor)
+                        let v_type24=(v_call19+12u32)
+                        write32(v_type24,0u32)
+                        let v_crush25=(v_call19+16u32)
+                        write32(v_crush25,0u32)
+                        let v_direction26=(v_call19+24u32)
+                        write32(v_direction26,0xffffffffu32)
+                        let v_sector27=(v_call19+20u32)
+                        write32(v_sector27,v_arrayidx)
+                        let v_speed28=(v_call19+40u32)
+                        write32(v_speed28,32768u32)
+                        let v79=read32(v34)
+                        let v_floordestheight30=(v_call19+36u32)
+                        write32(v_floordestheight30,v79)
+                        let next_v_rtn_0_ph_ph=1u32
+                        let next_v_secnum_0_ph_ph=v_call
+                        v_rtn_0_ph_ph=next_v_rtn_0_ph_ph
+                        v_secnum_0_ph_ph=next_v_secnum_0_ph_ph
+                        section=1
+                        continue
+                    }
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_SpawnSpecials()->u32 needs {Bus,std.Unsafe} {
+    let v_call5=0u32
+    let v_i_0=0u32
+    let v_sector_0=0u32
+    let v_special=0u32
+    let v66=0u32
+    let v_smax=0u32
+    let v_inc40103=0u32
+    let v_i_1=0u32
+    let v_arrayidx34=0u32
+    let v_inc40102=0u32
+    let v_i_2=0u32
+    let v_i_3=0u32
+    let v_i_4=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let _=d_W_CheckNumForName(g__str_3_874)
+                write32(g_levelTimer,0u32)
+                let v_call1=d_M_CheckParm(g__str_4_875)
+                let v_tobool=flag(v_call1!=0u32)
+                let v4=read32(g_deathmatch)
+                let v_tobool2=flag(v4!=0u32)
+                let v_or_cond=if v_tobool!=0 {v_tobool2}else{0u32}
+                if v_or_cond!=0 {
+                    write32(g_levelTimer,1u32)
+                    write32(g_levelTimeCount,42000u32)
+                    section=2
+                    continue
+                } else {
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                v_call5=d_M_CheckParm(g__str_5_876)
+                let v_tobool6=flag(v_call5!=0u32)
+                let v13=read32(g_deathmatch)
+                let v_tobool8=flag(v13!=0u32)
+                let v_or_cond70=if v_tobool6!=0 {v_tobool8}else{0u32}
+                if v_or_cond70!=0 {
+                    let v17=read32(g_myargv)
+                    let v18=(v17+v_call5*4u32)
+                    let v_arrayidx=(v18+4u32)
+                    let v20=read32(v_arrayidx)
+                    let v_call10=d_atoi(v20)
+                    let v_mul11=(v_call10*2100u32)
+                    write32(g_levelTimer,1u32)
+                    write32(g_levelTimeCount,v_mul11)
+                    section=4
+                    continue
+                } else {
+                    section=4
+                    continue
+                }
+            }
+            4=>{
+                let v26=read32(g_sectors)
+                let next_v_i_0=0u32
+                let next_v_sector_0=v26
+                v_i_0=next_v_i_0
+                v_sector_0=next_v_sector_0
+                section=5
+                continue
+            }
+            5=>{
+                let v30=read32(g_numsectors)
+                let v_cmp13=flag((v_i_0).to_i32()<(v30).to_i32())
+                if v_cmp13!=0 {
+                    v_special=(v_sector_0+14u32)
+                    let v34=read16(v_special)
+                    match v34 {
+                        17=>{
+                            section=17
+                            continue
+                        }
+                        1=>{
+                            section=7
+                            continue
+                        }
+                        2=>{
+                            section=8
+                            continue
+                        }
+                        3=>{
+                            section=9
+                            continue
+                        }
+                        4=>{
+                            section=10
+                            continue
+                        }
+                        8=>{
+                            section=11
+                            continue
+                        }
+                        9=>{
+                            section=12
+                            continue
+                        }
+                        10=>{
+                            section=13
+                            continue
+                        }
+                        12=>{
+                            section=14
+                            continue
+                        }
+                        13=>{
+                            section=15
+                            continue
+                        }
+                        14=>{
+                            section=16
+                            continue
+                        }
+                        _=>{
+                            section=18
+                            continue
+                        }
+                    }
+                } else {
+                    write16(g_numlinespecials,0u32)
+                    let v65=read32(g_numlines)
+                    v66=read32(g_lines)
+                    v_smax=smax(v65,0u32)
+                    let next_v_inc40103=0u32
+                    let next_v_i_1=0u32
+                    v_inc40103=next_v_inc40103
+                    v_i_1=next_v_i_1
+                    section=20
+                    continue
+                }
+            }
+            7=>{
+                let _=d_P_SpawnLightFlash(v_sector_0)
+                section=18
+                continue
+            }
+            8=>{
+                let _=d_P_SpawnStrobeFlash(v_sector_0,15u32,0u32)
+                section=18
+                continue
+            }
+            9=>{
+                let _=d_P_SpawnStrobeFlash(v_sector_0,35u32,0u32)
+                section=18
+                continue
+            }
+            10=>{
+                let _=d_P_SpawnStrobeFlash(v_sector_0,15u32,0u32)
+                write16(v_special,4u32)
+                section=18
+                continue
+            }
+            11=>{
+                let _=d_P_SpawnGlowingLight(v_sector_0)
+                section=18
+                continue
+            }
+            12=>{
+                let v47=read32(g_totalsecret)
+                let v_inc=(v47+1u32)
+                write32(g_totalsecret,v_inc)
+                section=18
+                continue
+            }
+            13=>{
+                let _=d_P_SpawnDoorCloseIn30(v_sector_0)
+                section=18
+                continue
+            }
+            14=>{
+                let _=d_P_SpawnStrobeFlash(v_sector_0,35u32,1u32)
+                section=18
+                continue
+            }
+            15=>{
+                let _=d_P_SpawnStrobeFlash(v_sector_0,15u32,1u32)
+                section=18
+                continue
+            }
+            16=>{
+                let _=d_P_SpawnDoorRaiseIn5Mins(v_sector_0,v_i_0)
+                section=18
+                continue
+            }
+            17=>{
+                let _=d_P_SpawnFireFlicker(v_sector_0)
+                section=18
+                continue
+            }
+            18=>{
+                let v_inc29=(v_i_0+1u32)
+                let v_incdec_ptr=(v_sector_0+88u32)
+                let next_v_i_0=v_inc29
+                let next_v_sector_0=v_incdec_ptr
+                v_i_0=next_v_i_0
+                v_sector_0=next_v_sector_0
+                section=5
+                continue
+            }
+            20=>{
+                let v_exitcond_not=flag(v_i_1==v_smax)
+                if v_exitcond_not!=0 {
+                    let next_v_i_2=0u32
+                    v_i_2=next_v_i_2
+                    section=24
+                    continue
+                } else {
+                    v_arrayidx34=(v66+v_i_1*64u32)
+                    let v_special35=(v_arrayidx34+18u32)
+                    let v75=read16(v_special35)
+                    let v_cond=flag(v75==48u32)
+                    if v_cond!=0 {
+                        let v_idxprom=(v_inc40103).to_i16().to_i32().to_u32()
+                        let v_arrayidx39=(g_linespeciallist+v_idxprom*4u32)
+                        write32(v_arrayidx39,v_arrayidx34)
+                        let v_inc40=((v_inc40103+1u32)&65535u32)
+                        write16(g_numlinespecials,v_inc40)
+                        let next_v_inc40102=v_inc40
+                        v_inc40102=next_v_inc40102
+                        section=23
+                        continue
+                    } else {
+                        let next_v_inc40102=v_inc40103
+                        v_inc40102=next_v_inc40102
+                        section=23
+                        continue
+                    }
+                }
+            }
+            23=>{
+                let v_inc43=(v_i_1+1u32)
+                let next_v_inc40103=v_inc40102
+                let next_v_i_1=v_inc43
+                v_inc40103=next_v_inc40103
+                v_i_1=next_v_i_1
+                section=20
+                continue
+            }
+            24=>{
+                let v_exitcond104_not=flag(v_i_2==30u32)
+                if v_exitcond104_not!=0 {
+                    let next_v_i_3=0u32
+                    v_i_3=next_v_i_3
+                    section=26
+                    continue
+                } else {
+                    let v_arrayidx49=(g_activeceilings+v_i_2*4u32)
+                    write32(v_arrayidx49,0u32)
+                    let v_inc51=(v_i_2+1u32)
+                    let next_v_i_2=v_inc51
+                    v_i_2=next_v_i_2
+                    section=24
+                    continue
+                }
+            }
+            26=>{
+                let v_exitcond105_not=flag(v_i_3==30u32)
+                if v_exitcond105_not!=0 {
+                    let next_v_i_4=0u32
+                    v_i_4=next_v_i_4
+                    section=28
+                    continue
+                } else {
+                    let v_arrayidx57=(g_activeplats+v_i_3*4u32)
+                    write32(v_arrayidx57,0u32)
+                    let v_inc59=(v_i_3+1u32)
+                    let next_v_i_3=v_inc59
+                    v_i_3=next_v_i_3
+                    section=26
+                    continue
+                }
+            }
+            28=>{
+                let v_exitcond106_not=flag(v_i_4==16u32)
+                if v_exitcond106_not!=0 {
+                    return 0u32
+                } else {
+                    let v_arrayidx65=(g_buttonlist+v_i_4*20u32)
+                    let _=fill_bytes(v_arrayidx65,0u32,20u32)
+                    let v_inc68=(v_i_4+1u32)
+                    let next_v_i_4=v_inc68
+                    v_i_4=next_v_i_4
+                    section=28
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

@@ -1,0 +1,170 @@
+namespace blooddoom
+
+fn doom_key(bit:u32)->i32 {
+    match bit {
+        0=>0xac,1=>0xae,2=>0xad,3=>0xaf,4=>0x9d,5=>32,6=>0xb6,
+        7=>44,8=>46,9=>27,10=>13,11=>9,12=>121,13=>110,14=>127,
+        15=>45,16=>61,_=>49+bit.to_i32()-17
+    }
+}
+fn inputs(old:u32,next:u32) needs {Bus,std.Unsafe} {
+    let diff=old^next
+    if diff==0 {return}
+    for i in 0..24u64 {
+        let mask=1u32<<i.to_u32()
+        if (diff&mask)!=0 {let _=d_BM_Post(doom_key(i.to_u32()).to_u32(),if (next&mask)==0 {1}else{0})}
+    }
+}
+// Single-player keyboard path of G_BuildTiccmd. Read the responder's
+// filtered keys so a menu or the automap can consume input first.
+fn turn_speed(held:i32,fast:bool)->i32 {
+    if held<6 {320}else if fast {1280}else{640}
+}
+fn build_command(previous:i32)->i32 needs {Bus,std.Unsafe} {
+    let left=d_BM_Down(0xac).to_i32()
+    let right=d_BM_Down(0xae).to_i32()
+    let fast=d_BM_Down(0xb6).to_i32()!=0
+    let held=if left+right>0 && previous<6 {previous+1}else if left+right>0 {6}else{0}
+    let angle=(left-right)*turn_speed(held,fast)
+    let forward=(d_BM_Down(0xad).to_i32()-d_BM_Down(0xaf).to_i32())*(if fast {50}else{25})
+    let side=(d_BM_Down(46).to_i32()-d_BM_Down(44).to_i32())*(if fast {40}else{24})
+    let action=d_BM_Down(0x9d).to_i32()|(d_BM_Down(32).to_i32()*2)
+    for i in 0..7u64 {
+        if d_BM_Down(49+i.to_u32())!=0 {action=action|4|(i.to_i32()*8);break}
+    }
+    let _=d_BM_Command(forward.to_u32(),side.to_u32(),angle.to_u32(),action.to_u32())
+    held
+}
+test "accelerated turning begins on tic six" {
+    assert turn_speed(5,true)==320 && turn_speed(6,false)==640 && turn_speed(6,true)==1280
+}
+fn run() needs {Bus,std.Unsafe} {
+    initialize_data()
+    let _=d_V_Init()
+    let _=d_M_LoadDefaults()
+    let _=d_Z_Init()
+    let options=d_BM_Load()
+    let _=d_M_Init()
+    let _=d_R_Init()
+    let _=d_P_Init()
+    let _=d_BM_Player()
+    let _=d_HU_Init()
+    let _=d_ST_Init()
+    // The proof runner can start an episode map directly. Normal boot uses map 1.
+    let selected=read32(mailbox+52)
+    let map=if selected>=1 && selected<=9 {selected}else{1u32}
+    let _=d_G_InitNew(options&7,1,map)
+    let old=0u32
+    let turn=0i32
+    while true {
+        let k=d_BM_Keys()
+        inputs(old,k)
+        old=k
+        let _=d_D_ProcessEvents()
+        turn=build_command(turn)
+        let _=d_M_Ticker()
+        let _=d_G_Ticker()
+        let _=d_BM_Advance()
+        let _=d_D_Display()
+    }
+}
+// The guest's pointers are 32-bit addresses in the virtual computer.
+// Only the service call crosses into the host. Guest memory is little endian.
+extern service Bus {
+    fn trap(id:u32,a:u32,b:u32,c:u32,d:u32,e:u32,f:u32,g:u32)->u32 = "rv_trap"
+}
+fn read8(p:u32)->u32 needs {std.Unsafe} {
+    std.ffi.Ptr.from_raw<u8>(p.to_u64()).read().to_u32()
+}
+fn write8(p:u32,x:u32) needs {std.Unsafe} {
+    std.ffi.MutPtr.from_raw<u8>(p.to_u64()).write(x.to_u8())
+}
+fn read16(p:u32)->u32 needs {std.Unsafe} {
+    std.ffi.Ptr.from_raw<u16>(p.to_u64()).read().to_u32()
+}
+fn write16(p:u32,x:u32) needs {std.Unsafe} {
+    std.ffi.MutPtr.from_raw<u16>(p.to_u64()).write(x.to_u16())
+}
+fn read32(p:u32)->u32 needs {std.Unsafe} {
+    std.ffi.Ptr.from_raw<u32>(p.to_u64()).read()
+}
+fn write32(p:u32,x:u32) needs {std.Unsafe} {
+    std.ffi.MutPtr.from_raw<u32>(p.to_u64()).write(x)
+}
+fn read64(p:u32)->u64 needs {std.Unsafe} {
+    std.ffi.Ptr.from_raw<u64>(p.to_u64()).read()
+}
+fn write64(p:u32,x:u64) needs {std.Unsafe} {
+    std.ffi.MutPtr.from_raw<u64>(p.to_u64()).write(x)
+}
+
+const stack_top:u32=0x17fff0
+fn reserve(bytes:u32)->u32 needs {Bus,std.Unsafe} {
+    let p=read32(stack_top)
+    if p<0xd00000 || p>=0xe80000 || bytes>0xe80000-p {return Bus.trap(23,p,bytes,0,0,0,0,0)}
+    write32(stack_top,(p+bytes+15)&0xfffffff0)
+    p
+}
+fn seed_words(dst:u32,data:[u32]) needs {Bus,std.Unsafe} {
+    for i in 0..data.len() {write32(dst+i.to_u32()*4,data[i])}
+}
+fn copy_bytes(to:u32,source:u32,count:u32)->u32 needs {Bus,std.Unsafe} {
+    Bus.trap(1,to,source,count,0,0,0,0)
+}
+fn fill_bytes(to:u32,x:u32,count:u32)->u32 needs {Bus,std.Unsafe} {
+    Bus.trap(2,to,x,count,0,0,0,0)
+}
+fn d_sprintf(dest:u32,pattern:u32,x:u32,y:u32,z:u32)->u32 needs {Bus,std.Unsafe} {
+    let base=reserve(12)
+    write32(base,x)
+    write32(base+4,y)
+    write32(base+8,z)
+    let len=d_vsprintf(dest,pattern,base)
+    write32(stack_top,base)
+    len
+}
+fn d_I_Error(pattern:u32,x:u32,y:u32,z:u32)->u32 needs {Bus,std.Unsafe} {
+    let text=reserve(2048)
+    let _=d_sprintf(text,pattern,x,y,z)
+    Bus.trap(21,text,0,0,0,0,0,0)
+}
+fn flag(b:bool)->u32 {if b {1}else{0}}
+@overflow(wrap)
+fn abs_word(x:u32)->u32 {if x.to_i32()<0 {0u32-x}else{x}}
+fn umin(x:u32,y:u32)->u32 {if x<y {x}else{y}}
+fn umax(x:u32,y:u32)->u32 {if x>y {x}else{y}}
+fn smin(x:u32,y:u32)->u32 {if x.to_i32()<y.to_i32() {x}else{y}}
+fn smax(x:u32,y:u32)->u32 {if x.to_i32()>y.to_i32() {x}else{y}}
+fn max_half(x:u32,y:u32)->u32 {if x.to_i16()>y.to_i16() {x}else{y}}
+fn sat_sub(x:u32,y:u32)->u32 {if x>=y {x-y}else{0}}
+fn reverse_byte(x:u32)->u32 {
+    let r=0u32
+    for i in 0..8u64 {r=(r<<1u32)|((x>>i.to_u32())&1)}
+    r
+}
+fn FixedMul(a:u32,b:u32)->u32 {((a.to_i32().to_i64()*b.to_i32().to_i64())>>16i64).to_u32()}
+// Signed 16.16 division. This avoids linking a 64-bit software division runtime.
+@overflow(wrap)
+fn FixedDiv(a:u32,b:u32)->u32 {
+    let x=abs_word(a)
+    let y=abs_word(b)
+    let negative=(a^b).to_i32()<0
+    if (x>>14u32)>=y {return if negative {0x80000000u32}else{0x7fffffffu32}}
+    let whole=x/y
+    let rem=x%y
+    let result=whole
+    for _ in 0..16u64 {
+        rem=rem<<1u32
+        result=result<<1u32
+        if rem>=y {rem-=y;result+=1}
+    }
+    if negative {0u32-result}else{result}
+}
+pub fn main(){
+    provide {std.Unsafe} {provide {Bus} {run()}}
+}
+test "fixed point signs and saturation" {
+    assert FixedMul(0xffff0000,98304)==0xfffe8000
+    assert FixedDiv(65536,131072)==32768
+    assert FixedDiv(1,0)==2147483647
+}

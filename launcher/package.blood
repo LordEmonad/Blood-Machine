@@ -1,0 +1,9 @@
+Package {
+    name:"launch"
+    version:"0.5.0"
+    entry:"launch.main"
+    ffi:Ffi {
+        symbols:["ShellExecuteA","GetModuleFileNameW","SetCurrentDirectoryW","MessageBoxA"]
+        windows:Link {libs:["kernel32","user32","shell32"]}
+    }
+}

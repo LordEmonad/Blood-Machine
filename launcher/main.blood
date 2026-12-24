@@ -1,0 +1,25 @@
+namespace launch
+
+extern service Desktop {
+    fn path(module:u64,@ptr mut buffer:[u16],capacity:u32)->u32 = "GetModuleFileNameW"
+    fn cd(@ptr buffer:[u16])->i32 = "SetCurrentDirectoryW"
+    fn open(window:u64,verb:std.ffi.CStr,file:std.ffi.CStr,args:std.ffi.CStr,dir:std.ffi.CStr,show:i32)->i64 = "ShellExecuteA"
+    fn alert(window:u64,message:std.ffi.CStr,title:std.ffi.CStr,flags:u32)->i32 = "MessageBoxA"
+}
+fn start()->bool needs {Desktop} {
+    let name=[0u16;32768]
+    let i=Desktop.path(0,mut name,32768).to_u64()
+    if i==0 || i>=32768 {return false}
+    while i>0 && name[i-1]!=92 {i-=1}
+    if i==0 {return false}
+    name[i]=0
+    if Desktop.cd(name)==0 {return false}
+    Desktop.open(0,c"open",c".\\BloodMachine.exe",c"--doom",c".",1)>32
+}
+pub fn main() {
+    provide {std.Unsafe} {
+        provide {Desktop} {
+            if !start() {let _=Desktop.alert(0,c"Keep Play DOOM.exe beside BloodMachine.exe.",c"Blood Machine",16)}
+        }
+    }
+}

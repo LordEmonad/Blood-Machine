@@ -1,0 +1,76 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / m_bbox
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_M_ClearBox(arg_box:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_arrayidx=(arg_box+12u32)
+    write32(v_arrayidx,0x80000000u32)
+    write32(arg_box,0x80000000u32)
+    let v_arrayidx2=(arg_box+8u32)
+    write32(v_arrayidx2,0x7fffffffu32)
+    let v_arrayidx3=(arg_box+4u32)
+    write32(v_arrayidx3,0x7fffffffu32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_M_AddToBox(arg_box:u32,arg_x:u32,arg_y:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_arrayidx=0u32
+    let v_arrayidx2=0u32
+    let v_arrayidx7=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_arrayidx=(arg_box+8u32)
+                let v4=read32(v_arrayidx)
+                let v_cmp=flag((arg_x).to_i32()<(v4).to_i32())
+                if v_cmp!=0 {
+                    write32(v_arrayidx,arg_x)
+                    section=4
+                    continue
+                } else {
+                    v_arrayidx2=(arg_box+12u32)
+                    let v10=read32(v_arrayidx2)
+                    let v_cmp3=flag((arg_x).to_i32()>(v10).to_i32())
+                    if v_cmp3!=0 {
+                        write32(v_arrayidx2,arg_x)
+                        section=4
+                        continue
+                    } else {
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                v_arrayidx7=(arg_box+4u32)
+                let v16=read32(v_arrayidx7)
+                let v_cmp8=flag((arg_y).to_i32()<(v16).to_i32())
+                if v_cmp8!=0 {
+                    write32(v_arrayidx7,arg_y)
+                    section=8
+                    continue
+                } else {
+                    let v21=read32(arg_box)
+                    let v_cmp13=flag((arg_y).to_i32()>(v21).to_i32())
+                    if v_cmp13!=0 {
+                        write32(arg_box,arg_y)
+                        section=8
+                        continue
+                    } else {
+                        section=8
+                        continue
+                    }
+                }
+            }
+            8=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

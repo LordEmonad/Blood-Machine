@@ -1,0 +1,37 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / tables
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_SlopeDiv(arg_num:u32,arg_den:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_cmp=flag(arg_den<512u32)
+                if v_cmp!=0 {
+                    let next_v_retval_0=2048u32
+                    v_retval_0=next_v_retval_0
+                    section=2
+                    continue
+                } else {
+                    let v_shl=(arg_num<<3u32)
+                    let v_shr=(arg_den>>8u32)
+                    let v_div=(v_shl/v_shr)
+                    let v_cond=umin(v_div,2048u32)
+                    let next_v_retval_0=v_cond
+                    v_retval_0=next_v_retval_0
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

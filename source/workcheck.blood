@@ -1,0 +1,56 @@
+namespace machine
+
+fn press_key(mut s:State,k:u64) needs {std.sys.Fs} {
+    event(mut s,Msg{code:0x100,wp:k},1.0)
+    event(mut s,Msg{code:0x101,wp:k},1.0)
+}
+fn prove_desk(mut gpu:GPU,mut s:State) needs {std.sys.Fs,Native,std.sys.Stdio} fails {std.sys.IoError} {
+    let _=viewport(mut s,1440,810)
+    load_cart(mut s,7)
+    goto_view(mut s,1);s.cam=s.dest
+    press_key(mut s,115)
+    press_key(mut s,116)
+    for _ in 0..150u64 {animate(mut s,1.0/60.0)}
+    paint(mut gpu,mut s,1440,810)
+    capture(1440,810,".work/workshop.tga")?
+    let ok=s.lab.mounted && s.cpu.video.frames>0 && s.cpu.rom[1]==4
+    press_key(mut s,35);press_key(mut s,8)
+    event(mut s,Msg{code:0x102,wp:57},1.0)
+    press_key(mut s,116)
+    let typed=s.cpu.rom[1]==9
+    press_key(mut s,117)
+    for cmd in ["RUN","POKE 17 42","PEEK 17","STEP"] {
+        for i in 0..cmd.len() {event(mut s,Msg{code:0x102,wp:cmd.byte(i).to_u64()},1.0)}
+        press_key(mut s,13)
+    }
+    let shell=s.cpu.ram[17]==42 && s.cpu.ticks==1 && s.lab.output.contains("RAM[17] = 42")
+    paint(mut gpu,mut s,1440,810)
+    capture(1440,810,".work/terminal.tga")?
+    press_key(mut s,27)
+    let games=true
+    for g in 13..15u64 {
+        load_cart(mut s,g);s.cam=s.dest
+        for f in 0..75u64 {
+            s.held[70]=f>6 && g==13
+            animate(mut s,1.0/60.0)
+        }
+        if s.big.fault!=0 || s.big.frames<25 || rd32(s.big.ram,IO+4)!=g.to_u32()-6 {games=false}
+        paint(mut gpu,mut s,1440,810)
+        capture(1440,810,".work/play$g.tga")?
+    }
+    let gl=Native.error()
+    std.sys.Stdio.write_out("Workshop $ok / edit $typed / shell $shell / arcade $games / GL $gl\n")?
+}
+test "slots persist and overwriting requires a second request" {
+    provide {std.sys.MemFs} {
+        let s=State{}
+        lab_open(mut s,false)
+        lab_disk(mut s,true)
+        assert std.sys.Fs.exists("Programs/slot1.bm8src")?
+        lab_select(mut s,7)
+        lab_disk(mut s,true)
+        assert s.lab.confirm==1
+        lab_disk(mut s,false)
+        assert s.lab.src==demo_source(0)
+    }
+}

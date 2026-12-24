@@ -1,0 +1,91 @@
+namespace machine
+
+// Regression reference from the original single-player port with DOOM1.WAD
+// v1.9. Stream order per tic is 64000 palette indices, 768 palette bytes and
+// the 32-byte player status window. Adler-32 keeps test output data-free.
+struct FrameDigest {lo:u64=1,hi:u64=0}
+fn frame_digest(mut sum:FrameDigest,data:[u8]) {
+    let a=sum.lo
+    let b=sum.hi
+    for i in 0..data.len() {a+=data[i].to_u64();b+=a}
+    sum.lo=a%65521
+    sum.hi=b%65521
+}
+fn replay_keys(mut s:State,f:u64) {
+    s.held[87]=(f>3 && f<28) || (f>67 && f<108)
+    s.held[70]=(f>=16 && f<=52) || f>88
+    s.held[68]=f>=38 && f<56
+    s.held[65]=f>=111 && f<130
+    s.held[69]=f==71 || f==86 || f==95
+    s.held[81]=f>=109 && f<=123
+}
+fn episode_test(mut s:State) needs {std.sys.Stdio} fails {std.sys.IoError} {
+    if s.big.lab || s.big.wad.len()!=4196020 || s.big.doomrom.len()==0 {
+        std.sys.Stdio.write_out("Episode replay requires the 1.9 DOOM1.WAD and a built DOOM cartridge.\n")?
+        return
+    }
+    let reference=[0x80237a7cu32,0x57a3d249,0x0a0a7f18,0xec5663ce,0x3d8108f7,0x33769174,0x0d81f81a,0xef95b933,0xa7d96abd]
+    let valid=0u64
+    for level in 1..10u64 {
+        s.held=[false;256]
+        load_cart(mut s,12)
+        if s.cart!=12 {return}
+        // Start again at the entry point so the map request exists before boot.
+        rewind(mut s)
+        wr32(mut s.big.ram,SIGNAL+52,level.to_u32())
+        let sum=FrameDigest{}
+        let maxops=0u64
+        let last=0u64
+        for _ in 0..1000u64 {
+            let f=s.big.frames
+            if s.big.fault!=0 || f>=160 {break}
+            replay_keys(mut s,f)
+            rv_tick(mut s,false)
+            if s.big.frames==f {continue}
+            if f>0 && s.big.ticks-last>maxops {maxops=s.big.ticks-last}
+            last=s.big.ticks
+            frame_digest(mut sum,s.big.ram[VRAM..IO])
+            frame_digest(mut sum,s.big.ram[0xf14000..0xf14300])
+            frame_digest(mut sum,s.big.ram[SIGNAL+12..SIGNAL+44])
+        }
+        let digest=(sum.lo|(sum.hi<<16u64)).to_u32()
+        let match_map=rd32(s.big.ram,SIGNAL+60)==1 && rd32(s.big.ram,SIGNAL+56)==level.to_u32()
+        let ok=s.big.fault==0 && s.big.frames==160 && match_map && digest==reference[level-1]
+        if ok {valid+=1}
+        std.sys.Stdio.write_out("E1M$level / ${s.big.frames} frames / ${word_hex(digest)} / match $ok / max instructions $maxops / fault ${s.big.fault} ${s.big.err}\n")?
+    }
+    std.sys.Stdio.write_out("Episode replay $valid / 9 maps matched\n")?
+}
+test "Adler-32 reference and chunk boundaries" {
+    let sum=FrameDigest{}
+    frame_digest(mut sum,[87u8,105,107,105])
+    frame_digest(mut sum,[112u8,101,100,105,97])
+    assert sum.hi==0x11e6 && sum.lo==0x0398
+}
+// Check the mode detector against a populated directory, including a
+// deliberately crowded set of names. No external WAD is needed for this test.
+test "shareware registered commercial and retail directories" {
+    let m=Computer{}
+    m.ram.resize_u8(MEM_SIZE,0)
+    m.wad.resize_u8(12+3802*16,0)
+    wr32(mut m.wad,0,0x44415749)
+    wr32(mut m.wad,4,3802)
+    wr32(mut m.wad,8,12)
+    for i in 0..3800u64 {
+        let p=52+i*16
+        wr32(mut m.wad,p,0x54455354)
+        for j in 0..4u64 {
+            m.wad[p+4+j]=48+((i/(if j==0 {1000u64}else if j==1 {100}else if j==2 {10}else{1}))%10).to_u8()
+        }
+    }
+    for mode in 0..4u64 {
+        wr32(mut m.wad,20,if mode==2 {0x3050414du32}else{0x314d3145u32})
+        m.wad[24]=if mode==2 {49u8}else{0u8}
+        wr32(mut m.wad,36,if mode==1 {0x314d3245u32}else if mode==3 {0x314d3445u32}else{0u32})
+        assert prepare_iwad(mut m)
+        assert rd32(m.ram,SIGNAL+4)==mode.to_u32()
+        wr32(mut m.ram,4096,0x54455354)
+        wr32(mut m.ram,4100,0x39393733)
+        assert find_lump(m,4096)==3801
+    }
+}

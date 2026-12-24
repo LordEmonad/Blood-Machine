@@ -1,0 +1,89 @@
+namespace machine
+
+// Each WAVEHDR and its PCM payload live at a fixed address until the device
+// releases them. Keep five short blocks queued without blocking the renderer.
+fn audio_open(mut m:Mixer) needs {Native,std.sys.Fs} {
+    read_bank(mut m)
+    let format=[1u8,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,0,0]
+    let handle=[0u64;1]
+    if Native.audio_open(mut handle,0xffffffff,format,0,0,0)!=0 {return}
+    m.device=handle[0]
+    m.pool=Native.allocate(64,5*4096)
+    if m.pool==0 {let _=Native.audio_close(m.device);m.device=0;return}
+    for i in 0..5u64 {
+        let addr=m.pool+i*4096
+        let header=[addr+48,2560u64,0,0,0,0]
+        Native.copy_header(addr,header,48)
+    }
+}
+fn audio_pump(mut m:Mixer,wad:[u8]) needs {Native} {
+    if m.device==0 {return}
+    let bytes=[0u8;2560]
+    for _ in 0..5u64 {
+        let addr=m.pool+m.block*4096
+        if m.submitted>=5 && Native.unprepare(m.device,addr,48)!=0 {break}
+        mix_audio(mut m,wad,mut bytes,640)
+        Native.copy_samples(addr+48,bytes,2560)
+        if Native.prepare(m.device,addr,48)!=0 {break}
+        if Native.enqueue(m.device,addr,48)!=0 {let _=Native.unprepare(m.device,addr,48);break}
+        m.submitted+=1;m.block=(m.block+1)%5
+    }
+}
+fn audio_close(m:Mixer) needs {Native} {
+    if m.device==0 {return}
+    let _=Native.audio_reset(m.device)
+    for i in 0..5u64 {let _=Native.unprepare(m.device,m.pool+i*4096,48)}
+    let _=Native.audio_close(m.device)
+    let _=Native.release_pool(m.pool)
+}
+fn arcade_sound_check(mut s:State,mut mix:Mixer)->bool {
+    load_cart(mut s,13)
+    scene_audio(mut mix,mut s,false)
+    let before=mix.count
+    s.held[70]=true
+    for _ in 0..4u64 {rv_tick(mut s,false);scene_audio(mut mix,mut s,false)}
+    s.held[70]=false
+    let shot=mix.count>before && mix.last_aux>0
+    load_cart(mut s,14)
+    scene_audio(mut mix,mut s,false)
+    let turns=mix.count
+    s.held[38]=true
+    for _ in 0..5u64 {rv_tick(mut s,false);scene_audio(mut mix,mut s,false)}
+    s.held[38]=false
+    let after=mix.count
+    scene_audio(mut mix,mut s,false)
+    shot && after>turns && mix.count==after
+}
+fn sound_check(mut s:State) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    let mix=Mixer{}
+    audio_open(mut mix)
+    mix.quiet=true;mix.mute_level=0
+    for _ in 0..10u64 {audio_pump(mut mix,s.big.wad);Native.sleep(12)}
+    let blocks=mix.submitted
+    audio_close(mix)
+    let bank=mix.bank.len()
+    load_doom(mut s.big,false)?
+    load_cart(mut s,12)
+    let events=0u64
+    let samples=0u64
+    let heard_game=false
+    mix.quiet=false
+    let data=[0u8;3200]
+    for i in 0..140u64 {
+        s.held[70]=i>=40 && i<120
+        rv_tick(mut s,false)
+        events+=s.big.sfx_count
+        scene_audio(mut mix,mut s,false)
+        for voice in mix.voices {
+            if voice.step!=0 && (voice.wad || (s.big.lab && (voice.tag==8 || voice.tag==9))) {heard_game=true}
+        }
+        // Exclude the room bed so silence cannot pass as a valid game sample.
+        mix.target=0
+        mix_audio(mut mix,s.big.wad,mut data,800)
+        for b in data {if b!=0 {samples+=1}}
+    }
+    let game=heard_game && samples>0
+    let arcade=arcade_sound_check(mut s,mut mix)
+    std.sys.Stdio.write_out("Mixer / $bank bytes / $blocks device blocks / $events DOOM sounds / $samples payload / arcade $arcade\n")?
+    if bank==9676800 && events>0 && game && arcade {std.sys.Stdio.write_out("Mixer passed\n")?}
+}

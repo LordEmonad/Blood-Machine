@@ -1,0 +1,54 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / m_argv
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_M_CheckParm(arg_check:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_i_0=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let next_v_i_0=1u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v3=read32(g_myargc)
+                let v_cmp=flag((v_i_0).to_i32()<(v3).to_i32())
+                if v_cmp!=0 {
+                    let v6=read32(g_myargv)
+                    let v_arrayidx=(v6+v_i_0*4u32)
+                    let v8=read32(v_arrayidx)
+                    let v_call=d_strcasecmp(arg_check,v8)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_retval_0=v_i_0
+                        v_retval_0=next_v_retval_0
+                        section=4
+                        continue
+                    } else {
+                        let v_inc=(v_i_0+1u32)
+                        let next_v_i_0=v_inc
+                        v_i_0=next_v_i_0
+                        section=1
+                        continue
+                    }
+                } else {
+                    let next_v_retval_0=0u32
+                    v_retval_0=next_v_retval_0
+                    section=4
+                    continue
+                }
+            }
+            4=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

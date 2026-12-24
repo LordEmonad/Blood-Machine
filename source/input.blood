@@ -1,0 +1,156 @@
+namespace machine
+
+fn key_action(mut s:State,k:u64) needs {std.sys.Fs} {
+    if s.tour {end_tour(mut s);return}
+    if k==115 || k==117 {
+        if s.menu==5 && s.lab.console==(k==117) {s.menu=0}else{lab_open(mut s,k==117)}
+        return
+    }
+    if s.menu==5 {lab_key(mut s,k);return}
+    if k==120 {load_cart(mut s,12);return}
+    if k==113 {goto_view(mut s,1);return}
+    if s.cart==12 && s.menu==0 && doom_input(s.view,k)!=0 {
+        s.latched=s.latched|doom_input(s.view,k)
+        return
+    }
+    if k==27 {
+        if s.menu!=0 {s.menu=0} else if !s.visible {s.visible=true} else if s.view!=1 {goto_view(mut s,1)} else {s.exiting=true}
+        return
+    }
+    if k==112 || k==191 {s.visible=true;act(mut s,7);return}
+    if s.menu==4 {return}
+    if k==9 {s.visible=true;edit_menu(mut s);return}
+    if k==84 {start_tour(mut s);return}
+    if k==72 {act(mut s,8);return}
+    if k==32 {toggle(mut s);return}
+    if k==13 {single(mut s);return}
+    if k==82 {rewind(mut s);return}
+    if s.menu==3 {
+        if s.cart>=7 && !s.memory && (k==37 || k==39) {change_row(mut s,if k==37 {255} else {1});return}
+        match k {
+            38=>change_row(mut s,255)
+            40=>change_row(mut s,1)
+            33=>change_row(mut s,240)
+            34=>change_row(mut s,16)
+            37=>act(mut s,26)
+            39=>act(mut s,27)
+            _=>{}
+        }
+        return
+    }
+    if k>=49 && k<=53 {goto_view(mut s,k-49);return}
+    if k==71 {load_cart(mut s,7);return}
+    if s.cart>=7 && s.view!=2 && (k==37 || k==39 || k==38 || k==40 || k==70 || k==67 || k==88) {
+        let n=match k {37=>1u32,39=>2,38=>4,40=>8,70=>16,67=>32,_=>64}
+        s.latched=s.latched|n
+        return
+    }
+    if k==37 {act(mut s,14)}
+    if k==39 {act(mut s,15)}
+    if k==66 {act(mut s,16)}
+    if k==36 {goto_view(mut s,s.view)}
+    if k==187 || k==107 {if s.rate<5 {s.rate+=1}}
+    if k==189 || k==109 {if s.rate>0 {s.rate-=1}}
+}
+fn zoom(mut s:State,up:bool) {
+    if s.menu==3 {change_row(mut s,if up {255}else{1});return}
+    let step=if up {0.884}else{1.131}
+    s.dest.lens=clamp(s.dest.lens*step,0.129,0.88)
+}
+// Transform the pointer ray into the desk's local coordinates. This keeps
+// drum and lever clicks aligned during yaw, dolly and aspect ratio changes.
+fn desk_hit(s:State) -> u64 {
+    let cam=s.cam
+    let aspect=s.uw/s.uh
+    let lens=cam.lens*clamp(1.63/aspect,1.0,3.0)
+    let a=(2.0*s.mx/s.uw-1.0)*aspect*lens
+    let b=(1.0-2.0*s.my/s.uh)*lens
+    let pitch=cam.pitch*RAD
+    let yaw=cam.yaw*RAD
+    let dy=b*cos(pitch)-sin(pitch)
+    let dz= -b*sin(pitch)-cos(pitch)
+    let dx=a*cos(yaw)-dz*sin(yaw)
+    let z=a*sin(yaw)+dz*cos(yaw)
+    if s.view==1 && screen_hit(cam,dx,dy,z) {return 19}
+    if s.view==3 {return rack_hit(s,dx,dy,z)}
+    let r=RAKE*RAD
+    let lz=(cam.y-DESK_Y)*sin(r)+(cam.z-DESK_Z)*cos(r)
+    let vz=dy*sin(r)+z*cos(r)
+    if vz>= -0.001 {return 0}
+    let t=(0.20-lz)/vz
+    if t<0.0 {return 0}
+    let x=cam.x+dx*t
+    let y=(cam.y-DESK_Y+dy*t)*cos(r)-(cam.z-DESK_Z+z*t)*sin(r)
+    if s.view==2 {
+        let d=(1.392-lz)/vz
+        let u=cam.x+dx*d-bit_x(s.pose.selected)
+        let v0=(cam.y-DESK_Y+dy*d)*cos(r)-(cam.z-DESK_Z+z*d)*sin(r)-0.35
+        if abs(u)<0.377 && abs(v0)<0.747 {return 100+s.pose.selected}
+        return 0
+    }
+    if s.view!=1 {return 0}
+    if abs(y)<0.67 {
+        for i in 0..8u64 {if abs(x-bit_x(i))<0.345{return 100+i}}
+    }
+    if x>2.15 && x<3.97 && y> -0.8 && y<0.86 {return 2}
+    let handle=(0.54-lz)/vz
+    let sx=cam.x+dx*handle
+    let sy=(cam.y-DESK_Y+dy*handle)*cos(r)-(cam.z-DESK_Z+z*handle)*sin(r)
+    if sx>2.23 && sx<4.05 && sy>0.03 && sy<1.62 {return 2}
+    0
+}
+fn moving(mut s:State,x:f64,y:f64){
+    s.mx=x;s.my=y
+    if !s.drag {return}
+    let dx=x-s.px
+    let dy=y-s.py
+    if !s.moved && abs(dx)+abs(dy)<3.0{return}
+    s.moved=true
+    if s.press==2 {return}
+    s.px=x;s.py=y
+    let ratio=if s.view==0 {0.18} else {0.037}
+    let limit=if s.view==0 {540.0} else {18.0}
+    let center=if s.view==3 {180.0}else{0.0}
+    s.dest.yaw=clamp(s.dest.yaw-dx*ratio,center-limit,center+limit)
+    s.dest.pitch=clamp(s.dest.pitch-dy*ratio,-78.0,78.0)
+}
+fn on_down(mut s:State,id:u64,right:bool) needs {std.sys.Fs} {
+    if right && id>=100 && id<108 {focus(mut s,id-100);return}
+    if right {return}
+    if id==2 && s.my<s.uh-89.0 {single(mut s);return}
+    if id!=0 && id<100 {act(mut s,id);return}
+    if id>=1400 {act(mut s,id);return}
+    if id>=108 && id<1100 {act(mut s,id);return}
+    if s.menu!=0 {return}
+    s.px=s.mx;s.py=s.my;s.press=id;s.drag=true;s.moved=false
+}
+fn on_up(mut s:State) needs {std.sys.Fs} {
+    if s.drag && !s.moved && s.press>=1100 {act(mut s,s.press)}
+    if s.drag && !s.moved && s.press>=100 && s.press<108 {flip_bit(mut s,s.press-100)}
+    s.drag=false;s.press=0
+}
+fn event(mut s:State,m:Msg,scale:f64) needs {std.sys.Fs} {
+    if s.menu==5 && m.code==0x102 {lab_char(mut s.lab,m.wp);return}
+    if m.code==0x100 && m.wp<256 {
+        if !s.held[m.wp] || (s.menu==5 && (m.wp==8 || (m.wp>=35 && m.wp<=40) || m.wp==46)) {key_action(mut s,m.wp)}
+        s.held[m.wp]=true
+    }
+    if m.code==0x101 && m.wp<256 {s.held[m.wp]=false}
+    if s.tour {
+        if m.code==0x201 || m.code==0x204 {end_tour(mut s)}
+        return
+    }
+    if m.code==0x20a && s.menu!=4 && s.menu!=5 {zoom(mut s,(m.wp & 0x80000000)==0)}
+    if m.code==0x203 && s.menu==0 && s.hover==0 {goto_view(mut s,s.view);return}
+    if m.code>=0x200 && m.code<=0x205 {
+        let x=(m.lp&65535).to_f64()
+        let y=((m.lp>>16u64)&65535).to_f64()
+        moving(mut s,(if x>32767.0 {x-65536.0}else{x})*scale,(if y>32767.0 {y-65536.0}else{y})*scale)
+        if m.code==0x201 || m.code==0x203 || m.code==0x204 {
+            s.pending=if m.code!=0x204 {1} else {2}
+        }
+        if m.code==0x202 {
+            if s.pending==1 {s.pending=3} else {on_up(mut s)}
+        }
+    }
+}

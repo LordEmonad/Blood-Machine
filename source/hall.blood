@@ -1,0 +1,501 @@
+namespace machine
+
+// The drive wheel and register transmission are reusable OpenGL display lists.
+// Only transforms and the live signal lamps change on each clock edge.
+fn flywheel(detailed:bool) needs {Native} {
+    rim(0.0,0.0,0.0,6.64,1.51,IRON)
+    rim(0.0,0.0,0.0,6.71,1.18,BRONZE)
+    teeth(6.86,0.0,0.206,0.42,1.12,100,BRASS)
+    trim(0.67,6.74,0.18,GOLD)
+    trim(0.82,6.51,0.12,STEEL)
+    trim(0.78,5.62,0.21,BRASS)
+    trim(0.56,5.39,0.44,INK)
+    trim(0.58,6.26,0.38,RED)
+    for i in 0..48u64 {
+        Native.push();rz(7.5*i.to_f64())
+        block(0.0,5.99,0.79,0.29,0.55,0.15,BRONZE)
+        block(0.0,5.99,0.88,0.20,0.45,0.06,if i%6==0 {LAMP} else {HOT})
+        if detailed {
+            bolt(0.285,6.27,0.81,0.043)
+            // Recessed signal cage and fine divisions on the encoder ring.
+            for side in [-1.0f64,1.0] {
+                block(side*0.122,5.99,0.891,0.046,0.437,0.062,BRASS)
+                block(side*0.119,5.541,0.81,0.039,0.16,0.051,GOLD)
+            }
+            block(0.0,5.55,0.815,0.064,if i%6==0 {0.29} else {0.14},0.051,if i%6==0 {BONE}else{BRASS})
+        }
+        pop()
+    }
+    for i in 0..8u64 {
+        Native.push();rz(i.to_f64()*45.0)
+        block(0.0,3.2,0.0,0.57,4.86,0.69,IRON)
+        for dx in [-0.31f64,0.31] { block(dx,3.33,0.08,0.096,4.76,0.9,EDGE) }
+        block(0.0,3.26,0.366,0.19,4.80,0.06,WINE)
+        if detailed {
+            block(0.0,3.53,0.405,0.054,2.12,0.055,BRASS)
+            for j in 0..3u64 {
+                let yy=2.58+j.to_f64()*0.919
+                block(0.0,yy,0.469,0.67,0.083,0.091,BRONZE)
+                for s in [-0.268f64,0.268] {block(s,yy,0.516,0.082,0.078,0.054,GOLD)}
+            }
+        }
+        block(0.0,4.86,0.42,0.80,0.68,0.32,STEEL)
+        if detailed {for s in [-0.23f64,0.23]{bolt(s,4.88,0.61,0.09)}}
+        block(0.0,1.82,0.2,0.95,1.1,0.9,BRONZE)
+        block(0.0,1.76,0.699,0.8,0.156,0.1,GOLD)
+        pop()
+    }
+    disk(0.0,0.0,0.0,1.66,1.7,IRON)
+    disk(0.0,0.0,0.68,1.51,0.78,BRASS)
+    trim(1.058,1.46,0.12,GOLD)
+    if detailed {bolts(1.26,1.07,0.11,16)}
+    disk(0.0,0.0,1.20,1.02,0.63,EDGE)
+    disk(0.0,0.0,1.46,0.91,0.44,BRONZE)
+    disk(0.0,0.0,1.68,0.79,0.23,BRASS)
+    disk(0.0,0.0,1.76,0.60,0.23,IRON)
+    if detailed {bolts(0.45,1.9,0.072,6)}
+    bolt(0.0,0.0,1.93,0.28)
+}
+fn gallery(x:f64,y:f64,z:f64,len:f64) needs {Native} {
+    push(x,y,z)
+    block(0.0,0.0,0.0,1.5,0.22,len,IRON)
+    for side in [-0.69f64,0.69] {
+        rod(side,1.04,0.0,0.04,len,BRASS)
+        rod(side,0.64,0.0,0.022,len,STEEL)
+        block(side,-0.19,0.0,0.15,0.15,len,BRONZE)
+        for j in 0..10u64 {
+            let zz=(j.to_f64()*0.1-0.45)*len
+            block(side,0.56,zz,0.04,1.0,0.047,BRASS)
+            if j%3==0{block(side,-0.14,zz,0.19,0.16,0.28,LAMP)}
+        }
+    }
+    pop()
+}
+fn tower() needs {Native} {
+    block(0.0,3.0,0.0,3.5,46.0,5.8,IRON)
+    for side in [-1.0f64,1.0]{
+        let z=side*2.92
+        block(1.68,2.0,z,0.54,46.0,0.66,WINE)
+        block(1.99,2.0,z,0.11,46.0,0.51,RED)
+        vert(2.25,2.0,z,0.17,46.0,STEEL)
+        vert(2.2,2.0,z-side*0.43,0.086,46.0,BRASS)
+        for i in 0..9u64 {
+            let y=i.to_f64()*5.0-19.3
+            vert(2.25,y,z,0.24,0.33,BRASS)
+            block(2.06,y,z,0.16,0.56,1.15,IRON)
+        }
+    }
+    for i in 0..8u64 {
+        let y=i.to_f64()*5.0-16.3
+        block(1.98,y,0.0,0.51,4.9,4.58,INK)
+        block(2.23,y,0.0,0.15,4.6,0.09,HOT)
+        for j in 0..8u64 {
+            let z=(j.to_f64()-3.5)*0.52
+            block(2.3,y+0.23,z,0.34,3.75,0.46,if j%3==0 {BRONZE} else {EDGE})
+            block(2.49,y+0.23,z,0.08,3.26,0.28,INK)
+            for k in 0..4u64 {
+                block(2.54,y-0.93+k.to_f64()*0.76,z,0.06,0.39,0.19,if (i*13+j*7+k*19)%5==0 {HOT} else {BRASS})
+            }
+        }
+        block(2.24,y-2.12,0.0,0.65,0.38,5.85,RED)
+        block(2.5,y-1.92,0.0,0.21,0.06,5.79,BRASS)
+    }
+}
+fn lamp(x:f64,y:f64,z:f64,r:f64) needs {Native} {
+    push(x,y,z);Native.scale(r,r,r)
+    vert(0.0,0.0,0.0,0.76,2.0,LAMP)
+    for s in [-1.0f64,1.0] {vert(0.0,s*1.14,0.0,1.03,0.33,BRASS)}
+    for i in 0..6u64 {
+        Native.push();ry(i.to_f64()*60.0);vert(0.87,0.0,0.0,0.067,2.0,IRON);pop()
+    }
+    pop()
+}
+fn conduit(x:f64,y:f64,z:f64,r:f64,len:f64) needs {Native} {
+    clamps(x,y,z,r,len)
+    rod(x,y,z,r,len,GLASS)
+}
+fn clamps(x:f64,y:f64,z:f64,r:f64,len:f64) needs {Native} {
+    for j in 0..6u64 {
+        let p=z+(j.to_f64()*0.18-0.45)*len
+        rod(x,y,p,r*1.26,0.37,BRASS)
+        rod(x,y,p,r*1.30,0.19,IRON)
+    }
+}
+fn arch() needs {Native} {
+    for side in [-1.0f64,1.0] {
+        let x=side*17.0
+        push(x,0.0,0.0)
+        if side>0.0 {ry(180.0)}
+        inst(23)
+        pop()
+        for i in 0..4u64 {gallery(side*13.48,i.to_f64()*8.0-8.4,0.0,12.0)}
+        for k in 0..5u64 {
+            let y=k.to_f64()*5.0-6.6
+            lamp(side*14.4,y,2.8,0.18)
+            block(x,y,3.4,1.6,0.34,4.5,IRON)
+            block(x,y,3.4,1.72,0.066,4.7,BRASS)
+        }
+        for i in 0..8u64 {
+            let y=5.0+i.to_f64()*1.48
+            block(side*18.1,y,5.0,0.22,1.33,4.56,if side<0.0 {SKY} else {EDGE})
+            block(side*18.0,y,5.21,0.25,1.48,0.12,INK)
+        }
+        push(side*10.0,16.0,0.0);rz(-side*26.0)
+        block(0.0,0.0,0.0,14.0,0.7,0.68,INK)
+        block(0.0,0.43,0.0,14.0,0.1,1.0,BRONZE);pop()
+    }
+    block(0.0,19.6,0.0,38.0,0.9,0.8,IRON)
+    block(0.0,21.0,0.0,39.0,0.5,12.0,INK)
+    block(-3.0,20.66,0.0,10.0,0.1,11.9,SKY)
+    for i in 0..5u64 {block(-7.0+i.to_f64()*2.0,20.2,0.0,0.28,0.72,12.0,IRON)}
+    for k in 0..3u64 {clamps(-WALL_LINE-k.to_f64()*0.46,-1.3,0.0,0.16,12.0)}
+    gallery(11.94,-6.64,0.0,12.0)
+}
+
+fn portal() needs {Native} {
+    for s in [-1.0f64,1.0]{
+        if s<0.0 {continue}
+        let x=s*8.25
+        block(x,-14.0,0.0,1.64,51.0,1.85,IRON)
+        block(x,-3.0,0.8,1.54,28.9,0.85,WINE)
+        for dx in [-0.66f64,0.66]{block(x+dx,-3.0,1.27,0.134,28.9,0.15,BRASS)}
+        vert(x,1.4,1.4,0.41,21.0,STEEL)
+        for i in 0..7u64 {
+            let y=i.to_f64()*4.0-14.0
+            if abs(y)<2.1 {
+                // Clear the full stroke of the crosshead between the two seals.
+                let h=if y>0.0 {2.53} else {-2.53}
+                vert(x,h,1.4,0.64,1.42,RED)
+                vert(x,h*0.716,1.4,0.67,0.137,BRASS)
+                vert(x,h*1.265,1.4,0.67,0.141,BRONZE)
+                block(x,h,1.99,0.4,0.21,0.24,HOT)
+                continue
+            }
+            vert(x,y,1.4,0.64,1.71,RED)
+            vert(x,y+0.88,1.4,0.67,0.16,BRASS)
+            vert(x,y-0.9,1.4,0.67,0.16,GOLD)
+            block(x,y,1.99,0.4,0.21,0.24,HOT)
+        }
+        block(x,11.5,0.0,2.44,1.6,2.66,BRONZE)
+        lamp(x,11.4,1.52,0.33)
+    }
+    block(0.0,-8.3,0.0,18.5,2.0,2.7,IRON)
+    block(-7.85,-23.22,0.0,1.8,30.2,1.9,WINE)
+    block(-7.87,-23.17,0.93,1.04,29.8,0.36,BRASS)
+    block(0.0,-8.22,1.27,18.66,0.39,0.49,RED)
+    block(0.0,-7.35,0.0,18.94,0.15,3.0,EDGE)
+    block(0.0,12.33,0.0,19.0,0.55,1.8,IRON)
+    rod(0.0,0.0,-1.44,0.66,2.48,STEEL)
+    rod(0.0,0.0,-2.41,0.87,1.26,BRASS)
+}
+
+fn hall_bank() needs {Native} {
+    record(28)
+    for k in 0..3u64 {
+        rod(-WALL_LINE-k.to_f64()*0.46,-1.3,-34.0,0.16,72.0,GLASS)
+        for s in [-1.0f64,1.0] {
+            let x=s*(4.53+k.to_f64()*0.36)
+            rod(x,-0.49,(PIPE_END+4.5)/2.0,0.118,4.5-PIPE_END,GLASS)
+            vert(x,-6.53,PIPE_END,0.125,11.8,GLASS)
+        }
+    }
+    for k in 0..7u64 {rod((k.to_f64()-3.0)*2.45,-26.5,-43.0,0.256,111.0,GLASS)}
+    finish()
+    record(20);flywheel(true);finish()
+    record(22);flywheel(false);finish()
+    record(21);portal();bearing();finish()
+    record(23);tower();finish()
+    record(24);arch();finish()
+    record(27)
+    block(0.0,19.6,0.0,38.0,0.9,0.8,IRON)
+    block(0.0,21.0,0.0,39.0,0.5,12.0,INK)
+    block(-3.0,20.66,0.0,10.0,0.1,11.9,SKY)
+    for side in [-1.0f64,1.0] {
+        block(side*17.0,3.0,0.0,3.5,46.0,5.8,IRON)
+        block(side*14.97,2.0,2.92,0.24,46.0,0.51,RED)
+        block(side*14.78,2.0,2.6,0.22,46.0,0.29,STEEL)
+        if side<0.0 {block(-18.0,10.0,5.0,0.22,11.1,4.56,SKY)}
+        for j in 0..4u64 {
+            let y=j.to_f64()*8.0-8.4
+            block(side*13.48,y,0.0,1.5,0.23,12.0,IRON)
+            block(side*12.79,y+1.04,0.0,0.08,0.08,12.0,BRASS)
+            for m in 0..3u64 {block(side*12.79,y-0.14,m.to_f64()*4.0-4.0,0.19,0.16,0.28,LAMP)}
+        }
+        for j in 0..8u64 {
+            let y=j.to_f64()*5.0-16.3
+            block(side*14.68,y,0.0,0.51,4.9,4.58,INK)
+            block(side*14.49,y-2.0,0.0,0.21,0.22,5.79,BRASS)
+            for k in 0..4u64 {block(side*14.37,y-1.0+((j+k)%3).to_f64(),k.to_f64()-1.5,0.11,0.43,0.21,HOT)}
+        }
+    }
+
+    finish()
+    record(26)
+    for i in 0..10u64 {push(0.0,0.0,-4.0-i.to_f64()*12.0)
+        if i>=6 {
+            for s in [-1.0f64,1.0] {
+                block(s*16.0,-6.5,0.0,3.0,56.0,5.5,IRON)
+                block(s*14.37,0.0,0.0,0.2,35.0,1.1,BRASS)
+                for j in 0..6u64 {
+                    block(s*14.27,j.to_f64()*5.0-12.0,0.0,0.47,0.19,4.7,HOT)
+                }
+            }
+            block(0.0,19.1,0.0,38.0,1.4,1.4,IRON)
+            block(-6.0,20.25,0.0,20.0,0.6,11.92,SKY)
+        }
+        pop()
+    }
+    finish()
+    record(25)
+    for s in [-1.0f64,1.0] {
+        for i in 0..2u64 {
+            if s<0.0 {continue}
+            let x=s*(7.26+i.to_f64()*0.85)
+            vert(x,0.5,-3.6,0.28,24.0,EDGE)
+            for k in 0..10u64 {
+                let y=k.to_f64()*1.55-6.6
+                vert(x,y,-3.6,0.361,0.94,if k%4==0 {RED} else {IRON})
+                vert(x,y+0.46,-3.6,0.377,0.075,BRASS)
+            }
+        }
+        // Signal pipes enter vertical distribution cabinets before the wheel bay.
+        let z0=PIPE_END
+        let out=s*4.89
+        for j in 0..3u64 {
+            let x=s*(4.53+j.to_f64()*0.36)
+            clamps(x,-0.49,(z0+4.5)/2.0,0.118,4.5-z0)
+            rod(x,-0.49,z0+0.35,0.173,0.44,BRASS)
+
+            for i in 0..8u64 {vert(x,-1.66-i.to_f64()*1.41,z0,0.173,0.19,BRASS)}
+        }
+        block(out,-0.46,z0,1.49,1.08,0.75,IRON)
+        block(out,-0.48,z0+0.37,1.31,0.53,0.065,BRONZE)
+        block(out,0.04,z0,1.52,0.087,0.79,GOLD)
+        block(out,-0.065,z0+0.38,0.87,0.063,0.035,HOT)
+        block(out,-23.59,z0,1.46,23.2,1.38,WINE)
+        block(out,-12.07,z0,1.58,0.17,1.48,BRASS)
+        gallery(s*6.246,-1.12,-2.75,14.0)
+        block(s*6.246,-18.1,z0,1.33,33.9,0.92,IRON)
+        rod(s*4.23,0.2,-3.7,0.064,12.4,BRASS)
+        for i in 0..5u64 {
+            let z=1.4-i.to_f64()*2.72
+            vert(s*4.23,-0.41,z,0.066,1.33,IRON)
+            vert(s*4.23,0.11,z,0.12,0.23,GOLD)
+            if i%3==0 {lamp(s*4.23,0.48,z,0.16)}
+        }
+    }
+    // Lattice suspension for the character board and the two feed stacks.
+    block(-5.14,9.48,-6.03,6.24,0.31,1.03,IRON)
+    block(-5.14,9.32,-6.03,6.27,0.063,1.08,BRASS)
+    for sx in [-7.7f64,-2.58] {
+        vert(sx,14.6,-6.035,0.09,10.3,BRASS)
+        vert(sx,9.67,-6.035,0.213,0.48,BRONZE)
+    }
+    block(0.0,19.65,-6.0,36.5,0.5,0.61,EDGE)
+    block(7.67,12.45,-3.6,2.1,0.84,1.24,IRON)
+    block(7.67,12.87,-3.6,2.3,0.16,1.44,BRONZE)
+    vert(7.67,16.25,-3.6,0.28,6.72,EDGE)
+    block(0.0,20.87,7.8,39.0,0.62,12.0,INK)
+    for j in 0..5u64 {
+        block(0.0,19.8,2.0+j.to_f64()*2.8,39.0,0.85,0.43,IRON)
+    }
+    lower_levels()
+    service_deck()
+    finish()
+}
+fn moving_drive(angle:f64,cam:Camera) needs {Native} {
+    inst(28)
+    let forward=cos(cam.yaw*RAD)*cos(cam.pitch*RAD)
+    for k in 0..5u64 {
+        let gap=cam.z-wheel_z(k)
+        if (forward>0.98 && gap< -14.0) || (forward< -0.98 && gap>14.0) {continue}
+        push(wheel_x(k),4.03,wheel_z(k))
+        if k<2 {ry(YAW_SHAFT)}
+        Native.push();rz(-angle);inst(if abs(gap)>38.0 {22} else {20});pop()
+        let y=sin((angle+60.0)*RAD)*1.28
+        vert(8.25,y,1.4,0.506,2.8,STEEL)
+        vert(8.25,y,1.4,0.615,0.556,BRASS)
+        for offset in [-0.301f64,0.301] {vert(8.25,y+offset,1.4,0.636,0.089,IRON)}
+        rod(8.25,y,2.03,0.189,0.19,BRONZE)
+        rod(8.25,y,2.15,0.117,0.09,GOLD)
+        pop()
+    }
+}
+fn hall(cam:Camera) needs {Native} {
+    let forward=cos(cam.yaw*RAD)*cos(cam.pitch*RAD)
+    rod(wheel_x(1),4.03,-53.85,0.54,44.3,STEEL)
+    for k in 0..5u64 {
+        let gap=cam.z-wheel_z(k)
+        if (forward>0.98 && gap< -14.0) || (forward< -0.98 && gap>14.0) {continue}
+        push(wheel_x(k),4.03,wheel_z(k))
+        if k<2 {ry(YAW_SHAFT)}
+        inst(21)
+        if k==0 {rod(0.0,0.0,-8.18,0.61,15.02,STEEL)}
+        pop()
+    }
+    for i in 0..6u64 {
+        let z=-4.0-i.to_f64()*12.0
+        let gap=cam.z-z
+        if (forward>0.98 && gap< -17.0) || (forward< -0.98 && gap>17.0) {continue}
+        push(0.0,0.0,z)
+        inst(if abs(gap)<40.0 {24} else {27})
+        pop()
+    }
+    inst(25)
+    if forward>= -0.98 || cam.z< -36.0 {inst(26)}
+}
+
+// Conservative clearance envelopes. All dimensions include the teeth, pipe
+// flanges and shaft tilts. The swept disk has its widest section at the rim.
+const PIPE_END:f64=-9.75
+const WALL_LINE:f64=11.62
+const YAW_SHAFT:f64=23.623
+fn wheel_z(n:u64) -> f64 { -16.4-15.0*n.to_f64() }
+fn wheel_x(n:u64) -> f64 { if n==0 {2.54} else {-4.02} }
+test "all wheel sweeps clear conduits, rails, ceiling and supports" {
+    let r=7.08
+    for i in 0..5u64 {
+        let tilt=if i<2 {YAW_SHAFT*RAD} else {0.0}
+        let zmax=wheel_z(i)+sin(tilt)*r+cos(tilt)*1.03
+        let left=wheel_x(i)-r*cos(tilt)-sin(tilt)*1.03
+        let right=wheel_x(i)+r*cos(tilt)+sin(tilt)*1.03
+        assert zmax < PIPE_END-1.0
+        assert left > -WALL_LINE+0.21
+        assert right < 11.94-0.75
+        assert left > -13.48+0.75
+    }
+    assert r < 8.25-0.82
+    assert r < 7.35-0.075
+    assert 4.03+r < 16.0-7.0*sin(26.0*RAD)-0.7
+}
+// Vertical service wells and remote drive floors. The black-water floor and
+// rear wall close the plant even from the crane camera high above the deck.
+fn lower_levels() needs {Native} {
+    block(0.0,-35.1,-51.0,42.0,0.8,142.0,IRON)
+    block(0.0,0.0,-112.0,41.0,80.0,1.0,IRON)
+    block(0.0,0.0,14.0,42.0,78.0,0.88,IRON)
+    for side in [-1.0f64,1.0] {
+        block(side*18.9,0.0,-52.0,0.52,79.0,139.0,INK)
+        for i in 0..12u64{
+            let z=9.0-i.to_f64()*9.4
+            block(side*17.11,-11.0,z,1.1,48.0,1.1,EDGE)
+            block(side*16.52,-11.0,z,0.15,47.0,0.24,BRONZE)
+            for j in 0..5u64 {
+                let y=7.0-j.to_f64()*8.0
+                block(side*16.67,y,z-3.21,0.48,0.23,9.3,BRASS)
+                block(side*16.34,y,z-3.21,0.17,0.14,1.2,LAMP)
+            }
+        }
+    }
+    for i in 0..8u64 {
+        let z=3.0-i.to_f64()*12.5
+        for side in [-1.0f64,1.0]{
+            let x=side*10.3
+            block(x,-23.1,z,3.6,23.0,4.4,IRON)
+            block(x,-11.4,z,3.78,0.44,4.68,BRONZE)
+            vert(x,-10.78,z,1.52,1.4,EDGE)
+            vert(x,-10.06,z,1.64,0.16,BRASS)
+            vert(x,-9.84,z,1.29,0.28,HOT)
+            vert(x,-9.39,z,1.43,0.71,INK)
+            for q in 0..4u64 {
+                let y=-14.8-q.to_f64()*5.0
+                block(x,y,z,4.13,0.62,5.25,BRONZE)
+                block(x-side*2.05,y,z,0.22,0.168,3.58,HOT)
+                block(x-side*1.9,y+1.36,z,0.3,1.99,3.1,EDGE)
+            }
+        }
+        block(0.0,-22.0,z,27.0,0.627,1.61,EDGE)
+        block(0.0,-21.57,z,27.0,0.16,1.73,BRASS)
+        for j in 0..9u64 {
+            let x=(j.to_f64()-4.0)*2.07
+            block(x,-21.31,z,0.26,0.274,0.23,LAMP)
+        }
+    }
+    for j in 0..7u64 {
+        let x=(j.to_f64()-3.0)*2.45
+        clamps(x,-26.5,-43.0,0.256,111.0)
+        rod(x,-26.5,-43.0,0.309,2.05,BRASS)
+        block(x,-30.4,-44.0,1.8,5.0,116.0,IRON)
+    }
+    for j in 0..5u64 {
+        let x=(j.to_f64()-2.0)*6.62
+        block(x,-6.0,13.4,1.27,48.0,2.1,BRONZE)
+        vert(x,0.0,12.2,0.66,37.0,EDGE)
+    }
+}
+fn bearing() needs {Native} {
+    // Supported rear journal sits behind the rotating plane.
+    block(0.0,-4.31,-1.88,1.97,6.35,1.71,IRON)
+    for s in [-1.0f64,1.0] {
+        block(s*0.98,-4.23,-1.86,0.21,6.45,1.83,BRONZE)
+        block(s*0.87,-4.28,-0.97,0.15,6.18,0.16,RED)
+        push(s*1.62,-5.35,-1.74);rz(s*19.0);block(0.0,0.0,0.0,0.46,4.0,1.07,EDGE);pop()
+    }
+    disk(0.0,0.0,-1.93,1.64,1.53,BRONZE)
+    rim(0.0,0.0,-1.13,1.54,0.21,BRASS)
+    block(0.0,-6.98,-1.71,5.17,0.59,2.42,RED)
+    block(0.0,-7.27,-1.71,5.42,0.23,2.76,EDGE)
+    // Riveted walking surface below the teeth, with drainage slots.
+    for s in [-1.0f64,1.0] {
+        block(0.0,-7.267,s*1.39,18.62,0.042,0.068,BRASS)
+        for j in 0..19u64 {
+            let x=j.to_f64()-9.0
+            block(x,-7.267,0.668*s,0.018,0.021,1.33,INK)
+            block(x+0.231,-7.266,1.17*s,0.33,0.022,0.058,INK)
+            block(x+0.691,-7.266,1.17*s,0.33,0.022,0.058,INK)
+        }
+    }
+    for j in 0..12u64 {
+        let x=(j.to_f64()-5.5)*1.26
+        bolt(x,-8.23,1.54,0.104)
+        if j%3==0 {block(x,-8.75,1.378,0.82,0.18,0.115,LAMP)}
+    }
+}
+fn service_deck() needs {Native} {
+    // Bridge base and operator walkway. Clear of the cable drops at z=-9.75.
+    block(0.0,-2.52,4.17,14.1,0.71,11.3,IRON)
+    block(0.0,-2.14,4.17,13.91,0.143,11.14,EDGE)
+    block(0.0,-2.53,-1.47,14.14,0.18,0.124,BRASS)
+    for i in 0..12u64 {block(0.0,-2.06,-1.1+i.to_f64()*0.92,13.83,0.03,0.028,INK)}
+    for side in [-1.0f64,1.0] {
+        block(side*3.91,-1.59,0.273,0.37,1.17,0.43,IRON)
+        block(side*3.91,-1.94,0.535,0.71,0.28,0.83,BRONZE)
+        block(side*5.63,-18.78,1.13,1.53,32.9,1.61,WINE)
+        block(side*5.63,-18.78,0.28,0.89,32.91,0.19,BRONZE)
+        for j in 0..2u64 {
+            block(side*(4.56+j.to_f64()*0.134),-2.05,4.01,0.082,0.03,10.66,BRASS)
+        }
+        for j in 0..6u64 {
+            let z=-47.0-j.to_f64()*11.83
+            block(side*15.65,1.9,z,1.97,38.3,7.7,WINE)
+            for i in 0..6u64 {
+                let y=i.to_f64()*5.9-12.38
+                block(side*14.71,y,z,0.22,5.72,6.82,BRONZE)
+                block(side*14.46,y,z,0.32,5.39,6.41,INK)
+                for m in 0..5u64 {
+                    block(side*14.264,y,z+(m.to_f64()-2.0)*1.2,0.24,5.12,0.77,EDGE)
+                    block(side*14.119,y+1.98,z+(m.to_f64()-2.0)*1.2,0.069,0.42,0.46,if (i+j+m)%3==0 {HOT}else{BRASS})
+                }
+            }
+        }
+    }
+    // Deep end of the line. A closed turbine housing receives the main shaft.
+    push(-4.02,4.03,-87.2)
+    block(0.0,-12.8,-3.9,19.8,50.7,6.84,IRON)
+    disk(0.0,0.0,0.0,9.28,2.12,EDGE)
+    trim(1.17,9.21,0.71,BRASS)
+    disk(0.0,0.0,1.24,8.79,0.64,INK)
+    for i in 0..32u64 {
+        Native.push();rz(i.to_f64()*11.25)
+        block(0.0,6.21,1.73,0.83,4.16,0.82,BRONZE)
+        block(0.0,7.59,2.21,0.37,0.83,0.18,if i%4==0 {LAMP}else{HOT})
+        pop()
+    }
+    disk(0.0,0.0,2.29,4.61,2.22,RED)
+    rim(0.0,0.0,3.46,4.41,0.33,BRASS)
+    bolts(4.0,3.64,0.177,24)
+    disk(0.0,0.0,4.17,2.99,2.36,EDGE)
+    disk(0.0,0.0,5.31,1.64,0.91,BRASS)
+    rod(0.0,0.0,6.91,0.71,3.12,STEEL)
+    pop()
+}

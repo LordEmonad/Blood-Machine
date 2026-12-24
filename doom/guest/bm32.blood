@@ -1,0 +1,191 @@
+namespace blooddoom
+
+// BM-32 device interface for the Blood port of linuxdoom-1.10.
+const mailbox:u32=0xf19000
+const controls:u32=0xf0fa00
+const framebuffer:u32=0xf00000
+const colors:u32=0xf14000
+const bullet_count:u32=g_players+156
+
+fn d_BM_Down(key:u32)->u32 needs {Bus,std.Unsafe} {flag(read32(g_gamekeydown+4*key)!=0)}
+fn d_BM_Hit()->u32 needs {Bus,std.Unsafe} {
+    write32(mailbox+40,read32(mailbox+40)+1)
+    0
+}
+fn d_BM_Lab()->u32 needs {Bus,std.Unsafe} {flag(read32(mailbox+8)!=0)}
+fn d_BM_Player()->u32 needs {Bus,std.Unsafe} {
+    write32(g_screenblocks,10)
+    write32(g_detailLevel,0)
+    write32(g_ticdup,1)
+    write16(g_local+14,1)
+    write16(g_local+30,1)
+    write16(g_local+12,1)
+    write32(g_playeringame,1)
+    write32(g_displayplayer,0)
+    write32(g_consoleplayer,0)
+    write32(g_netgame,0)
+    write32(g_singletics,1)
+    write32(g_startepisode,1)
+    write32(g_startmap,1)
+    write32(g_startskill,2)
+    0
+}
+fn d_BM_Post(key:u32,up:u32)->u32 needs {Bus,std.Unsafe} {
+    let event=reserve(16)
+    write32(event,up)
+    write32(event+4,key)
+    write32(event+8,0)
+    write32(event+12,0)
+    let _=d_D_PostEvent(event)
+    write32(stack_top,event)
+    0
+}
+fn d_BM_Keys()->u32 needs {Bus,std.Unsafe} {read32(controls)}
+fn d_BM_Command(forward:u32,side:u32,turn:u32,buttons:u32)->u32 needs {Bus,std.Unsafe} {
+    let slot=g_netcmds+(read32(g_maketic)%12)*8
+    write8(slot,forward)
+    write8(slot+1,side)
+    write16(slot+2,turn)
+    write8(slot+7,buttons)
+    0
+}
+@overflow(wrap)
+fn d_BM_Advance()->u32 needs {Bus,std.Unsafe} {
+    let tick=read32(g_gametic)+1
+    write32(g_gametic,tick)
+    write32(g_maketic,read32(g_maketic)+1)
+    if read32(g_leveltime)==1 {write32(mailbox+40,0)}
+    write32(controls+8,tick)
+    write32(mailbox+12,read32(g_gamestate))
+    write32(mailbox+16,read32(g_players+32))
+    let actor=read32(g_players)
+    if actor!=0 {
+        write32(mailbox+20,read32(actor+12))
+        write32(mailbox+24,read32(actor+16))
+        write32(mailbox+28,read32(actor+32))
+    }
+    write32(mailbox+32,read32(g_menuactive))
+    write32(mailbox+36,read32(bullet_count))
+    write32(mailbox+44,read32(g_automapactive))
+    write32(mailbox+48,bullet_count)
+    write32(mailbox+56,read32(g_gamemap))
+    write32(mailbox+60,read32(g_gameepisode))
+    write32(mailbox+64,read32(g_leveltime))
+    0
+}
+fn d_I_Quit()->u32 needs {Bus,std.Unsafe} {Bus.trap(22,0,0,0,0,0,0,0)}
+fn d_D_StartTitle()->u32 needs {Bus,std.Unsafe} {d_I_Quit()}
+fn d_I_SetPalette(p:u32)->u32 needs {Bus,std.Unsafe} {copy_bytes(colors,p,768)}
+fn d_I_ReadScreen(p:u32)->u32 needs {Bus,std.Unsafe} {copy_bytes(p,read32(g_screens),64000)}
+fn d_I_FinishUpdate()->u32 needs {Bus,std.Unsafe} {
+    let _=copy_bytes(framebuffer,read32(g_screens),64000)
+    Bus.trap(0,0,0,0,0,0,0,0)
+}
+fn d_I_GetTime()->u32 needs {Bus,std.Unsafe} {read32(g_gametic)}
+fn d_I_ZoneBase(size:u32)->u32 needs {Bus,std.Unsafe} {
+    write32(size,0xa00000)
+    0x300000
+}
+fn d_I_AllocLow(n:u32)->u32 needs {Bus,std.Unsafe} {d_calloc(n,1)}
+fn d_BM_Load()->u32 needs {Bus,std.Unsafe} {
+    let count=read32(mailbox)
+    if count==0 || count>40000 {return d_I_Error(g__str_10,0,0,0)}
+    write32(g_numlumps,count)
+    write32(g_lumpinfo,0xf20000)
+    write32(g_lumpcache,d_calloc(count,4))
+    let mode=read32(mailbox+4)
+    write32(g_gamemode,mode)
+    write32(g_gamemission,flag(mode==2))
+    write32(g_language,0)
+    2
+}
+fn d_W_CheckNumForName(key:u32)->u32 needs {Bus,std.Unsafe} {Bus.trap(18,key,0,0,0,0,0,0)}
+fn d_W_GetNumForName(key:u32)->u32 needs {Bus,std.Unsafe} {
+    let index=d_W_CheckNumForName(key)
+    if index==0xffffffff {return d_I_Error(g__str_1_11,key,0,0)}
+    index
+}
+fn lump_entry(i:u32)->u32 needs {Bus,std.Unsafe} {
+    if i>=read32(g_numlumps) {return d_I_Error(g__str_2_12,i,0,0)}
+    read32(g_lumpinfo)+i*20
+}
+fn d_W_LumpLength(i:u32)->u32 needs {Bus,std.Unsafe} {read32(lump_entry(i)+16)}
+fn d_W_ReadLump(i:u32,dest:u32)->u32 needs {Bus,std.Unsafe} {
+    let lump=lump_entry(i)
+    let length=read32(lump+16)
+    let offset=read32(lump+12)
+    let done=0u32
+    while done<length {
+        let chunk=umin(1048576,length-done)
+        if Bus.trap(3,dest+done,offset+done,chunk,0,0,0,0)!=chunk {return d_I_Error(g__str_3_13,i,0,0)}
+        done+=chunk
+    }
+    0
+}
+fn d_W_CacheLumpNum(i:u32,tag:u32)->u32 needs {Bus,std.Unsafe} {
+    let size=d_W_LumpLength(i)
+    let slot=read32(g_lumpcache)+i*4
+    let ptr=read32(slot)
+    if ptr==0 {
+        let bytes=d_Z_Malloc(umax(1,size),tag,slot)
+        let _=d_W_ReadLump(i,bytes)
+    } else {
+        let _=d_Z_ChangeTag2(ptr,tag)
+    }
+    read32(slot)
+}
+fn d_W_CacheLumpName(key:u32,tag:u32)->u32 needs {Bus,std.Unsafe} {d_W_CacheLumpNum(d_W_GetNumForName(key),tag)}
+
+// This single-player cartridge runs silently, without demo or network drivers.
+fn d_NetUpdate()->u32 needs {Bus,std.Unsafe} {0}
+fn d_D_PageDrawer()->u32 needs {Bus,std.Unsafe} {0}
+fn d_D_PageTicker()->u32 needs {Bus,std.Unsafe} {0}
+fn d_D_AdvanceDemo()->u32 needs {Bus,std.Unsafe} {0}
+fn d_I_UpdateNoBlit()->u32 needs {Bus,std.Unsafe} {0}
+fn d_I_WaitVBL(t:u32)->u32 needs {Bus,std.Unsafe} {0}
+fn d_I_Tactile(a:u32,b:u32,c:u32)->u32 needs {Bus,std.Unsafe} {0}
+fn d_W_Reload()->u32 needs {Bus,std.Unsafe} {0}
+
+fn d_S_Start()->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_StartSound(arg_a:u32,arg_b:u32)->u32 needs {Bus,std.Unsafe} {
+    Bus.trap(19,arg_b,arg_a,0,0,0,0,0)
+}
+
+@overflow(wrap)
+fn d_S_StopSound(arg_a:u32)->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_StartMusic(arg_a:u32)->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_ChangeMusic(arg_a:u32,arg_b:u32)->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_PauseSound()->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_ResumeSound()->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_SetMusicVolume(arg_n:u32)->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_S_SetSfxVolume(arg_n:u32)->u32 needs {Bus,std.Unsafe} {
+    return 0u32
+}

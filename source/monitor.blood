@@ -1,0 +1,119 @@
+namespace machine
+
+const CRT_X:f64= -2.67
+const CRT_Y:f64=1.639
+const CRT_Z:f64= -1.49
+const CRT_YAW:f64=10.0
+fn monitor_housing() needs {Native} {
+    record(44)
+    // Cast body with layered gasket, vented chin and a pair of captive dials.
+    box(0.0,-0.05,-0.74,3.85,2.53,1.13,WINE)
+    box(0.0,-0.05,-0.41,4.07,2.67,0.62,BRONZE)
+    box(0.0,-0.05,-0.25,4.01,2.62,0.44,EDGE)
+    box(0.0,-0.05,-0.131,3.956,2.56,0.34,IRON)
+    box(-0.139,0.016,0.021,3.456,2.242,0.159,BRASS)
+    box(-0.139,0.016,0.048,3.407,2.193,0.18,BRONZE)
+    box(-0.139,0.016,0.079,3.351,2.136,0.176,INK)
+    for side in [-1.0f64,1.0] {
+        box(side*1.951,-0.057,0.022,0.067,2.525,0.131,BRASS)
+        box(side*1.83,-0.05,-1.158,0.076,2.54,0.56,BRASS)
+        box(0.0,1.231*side-0.05,0.032,3.931,0.063,0.12,BRONZE)
+        for s in [-1.0f64,1.0] {
+            bolt(side*1.926,s*1.228-0.05,0.115,0.055)
+        }
+        // Insulated cables run down into the switchboard.
+        vert(side*1.324,-1.83,-0.22,0.084,1.22,RED)
+        for j in 0..3u64 {vert(side*1.324,-1.46-j.to_f64()*0.38,-0.22,0.114,0.103,BRASS)}
+        for i in 0..12u64 {
+            box(1.21*side+(i.to_f64()-5.5)*0.087,-1.16,0.051,0.043,0.075,0.031,INK)
+        }
+    }
+    box(1.743,0.013,0.039,0.299,2.22,0.083,INK)
+    for j in 0..2u64 {
+        let y=0.81-j.to_f64()*0.343
+        disk(1.74,y,0.10,0.132,0.119,BRASS)
+        for i in 0..13u64 {
+            push(1.74,y,0.161);rz(-132.0+i.to_f64()*22.0)
+            box(0.0,0.115,0.0,0.009,if i%3==0 {0.029}else{0.018},0.006,if i%3==0 {BONE}else{INK})
+            pop()
+        }
+        disk(1.74,y,0.176,0.095,0.089,EDGE)
+        disk(1.74,y,0.216,0.081,0.051,INK)
+        push(1.74,y,0.247);rz(24.0-j.to_f64()*51.0)
+        box(0.0,0.039,0.0,0.013,0.072,0.011,PAPER);pop()
+    }
+    for j in 0..14u64 {
+        box(1.74,0.13-j.to_f64()*0.057,0.082,0.212,0.017,0.035,STEEL)
+    }
+    disk(1.74,-0.911,0.13,0.084,0.115,BRONZE)
+    disk(1.74,-0.911,0.19,0.054,0.03,HOT)
+    plate(0.0,-1.168,0.051,1.07,0.129,INK)
+    text("B M   /   V I D E O",-0.367,-1.198,0.102,0.093,PAPER)
+    box(0.0,-1.74,-0.15,1.276,0.91,0.52,IRON)
+    box(0.0,-1.416,-0.15,1.55,0.168,0.75,BRASS)
+    box(0.0,-2.064,-0.15,1.55,0.168,0.75,BRONZE)
+    box(0.0,-2.71,-0.15,1.1,1.21,0.49,RED)
+    box(0.0,-3.48,-0.15,1.7,0.53,1.21,IRON)
+    finish()
+}
+fn screen_hit(cam:Camera,dx:f64,dy:f64,dz:f64)->bool {
+    let a=CRT_YAW*RAD
+    let u=cam.x-CRT_X
+    let v0=cam.z-CRT_Z
+    let depth=dx*sin(a)+dz*cos(a)
+    if depth>= -0.001 {return false}
+    let t=(0.18-u*sin(a)-v0*cos(a))/depth
+    let x=(u+dx*t)*cos(a)-(v0+dz*t)*sin(a)
+    t>0.0 && abs(x)<2.036 && abs(cam.y+dy*t-CRT_Y+0.05)<1.336
+}
+fn screen_upload(pixels:[u8],w:i32,h:i32) needs {Native} {
+    Native.bind(0x0de1,5)
+    Native.param(0x0de1,0x2800,9728);Native.param(0x0de1,0x2801,9728)
+    Native.param(0x0de1,0x2802,33071);Native.param(0x0de1,0x2803,33071)
+    Native.tex(0x0de1,0,0x8040,w,h,0,0x1909,0x1401,pixels)
+}
+fn monitor(mut gpu:GPU,c:Cpu,rv:Computer,game:u64) needs {Native} {
+    push(CRT_X,CRT_Y,CRT_Z);ry(CRT_YAW)
+    inst(44)
+    // The four lamps are connected to the low nibble of the video frame counter.
+    let frame=if game>=7 {rv.frames}else{c.video.frames}
+    for i in 0..4u64 {
+        let x=1.742+(i.to_f64()-1.5)*0.058
+        box(x,0.251,0.087,0.039,0.033,0.017,if ((frame>>i)&1)!=0 {LAMP}else{DARK})
+    }
+    Native.apply(gpu.use_id,gpu.crt)
+    let penx= -10.0f32
+    let peny= -10.0f32
+    if game>=7 {
+        screen_upload(rv.ram[VRAM..IO],320,200)
+        if game==12 {
+            Native.apply(gpu.active,0x84c1)
+            Native.bind(0x0de1,6)
+            Native.param(0x0de1,0x2800,9728);Native.param(0x0de1,0x2801,9728)
+            Native.tex(0x0de1,0,0x8051,256,1,0,0x1907,0x1401,rv.ram[0xf14000..0xf14300])
+            Native.apply(gpu.active,0x84c0)
+        }
+        if game==10 {
+            penx=rd32(rv.ram,IO+16).to_f32();peny=rd32(rv.ram,IO+20).to_f32()
+        }
+    } else if c.video.frames==0 {
+        let f=Raster{}
+        signal_scope(mut f,c)
+        screen_upload(f.data,128,80)
+    } else {screen_upload(c.video.front.data,128,80)}
+    Native.uniform(gpu.uniform,gpu.tube,if game==12 {2.0f32}else if game>=7 {1.0f32}else{0.0f32},penx,peny,0.0f32)
+    begin()
+    Native.uv(0.0,1.0);v(-1.779,-1.009,0.172)
+    Native.uv(1.0,1.0);v(1.501,-1.009,0.172)
+    Native.uv(1.0,0.0);v(1.501,1.041,0.172)
+    Native.uv(0.0,0.0);v(-1.779,1.041,0.172)
+    end()
+    Native.apply(gpu.use_id,gpu.world)
+    pop()
+}
+fn crt_vert()->str {
+    tube_vertex()
+}
+fn crt_frag()->str {
+    tube_fragment()
+}

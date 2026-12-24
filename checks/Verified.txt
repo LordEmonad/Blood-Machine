@@ -1,0 +1,81 @@
+Blood Machine Mk. 06 | Windows x64 | LLVM 20.1.3
+Build from Blood source with DOOM1.WAD 1.9 replay
+
+build / 5 Blood files
+launcher / 2 Blood files
+source / 34 Blood files
+cartridges / 4 Blood files
+doom/guest / 52 Blood files
+97 Blood source files including package declarations
+
+blood 0.0.22 (#bf91a928, store vintage #97d9c993)
+Building arcade for BM-32
+ok: check
+emit-ir: 27 shards -> ir
+arcade / 33908 bytes / 6 modules
+Building blooddoom for BM-32
+ok: check
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0
+emit-ir: 59 shards -> ir
+blooddoom / 703596 bytes / 39 modules
+Building machine.main for Windows
+ok: check
+ok listed=0 picked=36 executed=36 passed=36 failed=0 skipped=0 refused=0
+ok: built machine.main -> BloodMachine.exe
+Building launch.main for Windows
+ok: check
+ok: built launch.main -> Play.exe
+Format 1 | Context 1
+Window saved 67
+Format 1 | Context 1
+Window saved 68
+Format 1 | Context 1
+Workshop true / edit true / shell true / arcade true / GL 0
+Format 1 | Context 1
+Mixer / 9676800 bytes / 15 device blocks / 9 DOOM sounds / 281855 payload / arcade true
+Mixer passed
+Format 1 | Context 1
+Opening mark and type true / GL 0
+Format 1 | Context 1
+Controls true | guide true | flip true | product 1512 | RAM true true | lever true
+Cart 7 / instructions 1122977 / presented 9
+Cart 8 / instructions 19804 / presented 9
+Cart 9 / instructions 134695 / presented 9
+Cart 10 / instructions 11031 / presented 9
+Screen true | click true | movement true | program true | step true
+Proof: 20 frames in 141 ms | GL error 0
+Moving camera: 24 frames in 172 ms
+Pass 0 1440x800 / 143 fps / us mean 6945 p95 7335 peak 14375 / guest frames 253 / fault 0 / GL 0
+Pass 1 1440x800 / 129 fps / us mean 7750 p95 9308 peak 17239 / guest frames 253 / fault 0 / GL 0
+Pass 2 1440x800 / 142 fps / us mean 7006 p95 7377 peak 30766 / guest frames 148 / fault 0 / GL 0
+Format 1 | Context 1
+Boot 18965148 instructions / 78ms / mode 0 / health 100 / ammo 50
+Frames 80 / guest ticks 59247070 / runtime 172 ms / GL 0 / fault 0  / PC 00FF0000 op 6F030067 / ra 0003E5F8
+Moved true turned true fired true map true menu true / targets 3 / ammo 48
+Range restarted true / fault 0 
+Bridge / bullet counter 001D308C / 50 -> 51 -> 50
+DOOM proof passed
+Format 1 | Context 1
+Boot 26980559 instructions / 125ms / mode 0 / health 100 / ammo 50
+Frames 80 / guest ticks 139337086 / runtime 484 ms / GL 0 / fault 0  / PC 00FF0000 op 6F030067 / ra 0003E5F8
+Moved true turned true fired true map true menu true / targets 0 / ammo 48
+DOOM proof passed
+Format 1 | Context 1
+E1M1 / 160 frames / 80237A7C / match true / max instructions 1632567 / fault 0 
+E1M2 / 160 frames / 57A3D249 / match true / max instructions 2235930 / fault 0 
+E1M3 / 160 frames / 0A0A7F18 / match true / max instructions 1543002 / fault 0 
+E1M4 / 160 frames / EC5663CE / match true / max instructions 1127380 / fault 0 
+E1M5 / 160 frames / 3D8108F7 / match true / max instructions 1768753 / fault 0 
+E1M6 / 160 frames / 33769174 / match true / max instructions 1802516 / fault 0 
+E1M7 / 160 frames / 0D81F81A / match true / max instructions 1799699 / fault 0 
+E1M8 / 160 frames / EF95B933 / match true / max instructions 1834884 / fault 0 
+E1M9 / 160 frames / A7D96ABD / match true / max instructions 1640146 / fault 0 
+Episode replay 9 / 9 maps matched
+Built Blood Machine and Play DOOM
+
+SHA-256 of generated outputs
+BloodMachine.exe  a39cde238c5d75904c92b39eb360d04c852c0ba4fcb88779b4042673c7b7ef3b
+Play DOOM.exe  2b64b4540dd174b374720024b201dfb250da5dfa0161e4d2cc150066371fcebf
+doom/DOOM.rv32  a46fec282cbe27d0f35b872108b22a5bf6ab582429e6c21a543861f52465d006
+source/rom.blood  85b87e42aefc09bb3993dbef0871775599121f60d41a7a47dc385ac124e34647
+assets/emo.bmtex  9571867b0c6aa8e988c3365ea17e3c1a74dc642584c4dfbbec5241cfbfdd36b4

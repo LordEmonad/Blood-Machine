@@ -1,0 +1,105 @@
+namespace machine
+
+fn terminal_print(mut w:Workbench,msg:str) {
+    w.output.push("\n")
+    w.output.push(msg)
+    if w.output.len()>2500 {w.output=cut_text(w.output,w.output.len()-1800,w.output.len())}
+}
+fn command_line(mut s:State) needs {std.sys.Fs} {
+    let line=s.lab.line.trim().ascii_upper_str()
+    s.lab.line=""
+    if line.len()==0 {return}
+    terminal_print(mut s.lab,"> $line")
+    let a=tokens(line)
+    if a.len()==0 {return}
+    let cmd=a[0]
+    let n=if a.len()>=2 {number8(a[1])}else{256u64}
+    let val=if a.len()>=3 {number8(a[2])}else{256u64}
+    let answer="UNKNOWN COMMAND  /  TYPE HELP"
+    if cmd=="CLS" {s.lab.output="READY";return}
+    if cmd=="EXIT" {s.menu=0;return}
+    if cmd=="HELP" {
+        answer="DIR         SHOW ALL 8 FILE SLOTS\nDEMO 1..8   LOAD A BUILT-IN LISTING\nNEW / EDIT  OPEN THE CODE EDITOR\nLOAD 1..8   READ A FILE\nSAVE 1..8   WRITE THE LISTING\nRUN         ASSEMBLE AND START\nSTEP        ADVANCE ONE INSTRUCTION\nRESET       REWIND THE PROGRAM\nPEEK 0..255 / POKE ADDRESS VALUE\nCLS / EXIT"
+    }
+    if cmd=="DIR" {
+        answer="PROGRAMS  /  LOCAL DISK"
+        for i in 1..9u64 {
+            let ok=std.sys.Fs.exists("Programs/slot$i.bm8src") ?? false
+            if ok {answer.push("\n  $i    SLOT$i.BM8SRC")}else{answer.push("\n  $i    -")}
+        }
+    }
+    if cmd=="DEMO" || cmd=="LOAD" || cmd=="SAVE" {
+        if n<1 || n>8 {answer="CHOOSE A NUMBER FROM 1 TO 8"}
+        else {
+            if cmd=="DEMO" {lab_select(mut s,n-1)}
+            else {s.lab.slot=n;lab_disk(mut s,cmd=="SAVE")}
+            answer=s.lab.feedback.clone()
+        }
+    }
+    if cmd=="NEW" {lab_select(mut s,8);if !s.lab.edited {s.lab.console=false;return};answer=s.lab.feedback.clone()}
+    if cmd=="EDIT" {s.lab.console=false;return}
+    if cmd=="RUN" {lab_run(mut s);answer=s.lab.feedback.clone()}
+    if cmd=="PEEK" || cmd=="POKE" || cmd=="STEP" || cmd=="RESET" {
+        if !s.lab.mounted {answer="RUN A LISTING FIRST"}
+        else if cmd=="STEP" {single(mut s);answer="PC ${s.cpu.pc}   A ${s.cpu.a}"}
+        else if cmd=="RESET" {rewind(mut s);answer="PC 0   HALTED"}
+        else if n>255 || (cmd=="POKE" && val>255) {answer="USE BYTES FROM 0 TO 255"}
+        else {
+            if cmd=="POKE" {s.running=false;s.cpu.ram[n]=val.to_u8()}
+            answer="RAM[$n] = ${s.cpu.ram[n]}"
+        }
+    }
+    terminal_print(mut s.lab,answer)
+}
+fn lab_action(mut s:State,id:u64) needs {std.sys.Fs} {
+    if id==1500 || id==1501 {lab_open(mut s,id==1501);return}
+    if id==1502 {s.muted=!s.muted;return}
+    if id==1503 {s.menu=0;s.pending=0;return}
+    if id==1504 {lab_run(mut s)}
+    if id==1505 {lab_disk(mut s,true)}
+    if id==1506 {lab_disk(mut s,false)}
+    if id==1507 {s.lab.slot=(s.lab.slot+6)%8+1}
+    if id==1508 {s.lab.slot=s.lab.slot%8+1}
+    if id==1509 && s.lab.mounted {single(mut s)}
+    if id==1510 && s.lab.mounted {toggle(mut s)}
+    if id>=1520 && id<=1528 {lab_select(mut s,id-1520);s.lab.console=false}
+    if id>=1550 && id<1570 {
+        let idx=id-1550+s.lab.top
+        let x=(s.uw-1330.0)*0.5+326.0
+        let col=clamp((s.mx-x)/10.45+0.5,0.0,46.0).to_u64()
+        let start=0u64
+        for _ in 0..idx {
+            start=line_end(s.lab.src,start)
+            if start==s.lab.src.len() {break}
+            start+=1
+        }
+        let end=line_end(s.lab.src,start)
+        caret(mut s.lab,if start+col>end {end}else{start+col})
+    }
+}
+fn lab_key(mut s:State,k:u64) needs {std.sys.Fs} {
+    if k==27 {s.menu=0;return}
+    if k==116 {lab_run(mut s);return}
+    if k==83 && s.held[17] {lab_disk(mut s,true);return}
+    if s.lab.console {
+        if k==13 {command_line(mut s)}
+        if k==8 && s.lab.line.len()>0 {s.lab.line=cut_text(s.lab.line,0,s.lab.line.len()-1)}
+    }else{edit_key(mut s.lab,k)}
+}
+fn lab_char(mut w:Workbench,c:u64) {
+    if c<32 || c>126 {return}
+    let ch=upper_byte(c.to_u8())
+    if ch>=128 {return}
+    if w.console {if w.line.len()<41 {w.line.push_byte(ch)};return}
+    if line_end(w.src,w.cursor)-line_start(w.src,w.cursor)>=43 {w.feedback="Line too long";return}
+    let unit=""
+    unit.push_byte(ch)
+    revise(mut w,w.cursor,w.cursor,unit)
+}
+
+test "typing and deleting preserves the caret and terminal" {
+    let w=Workbench{}
+    lab_char(mut w,108);lab_char(mut w,100);lab_char(mut w,105)
+    edit_key(mut w,13);lab_char(mut w,88);edit_key(mut w,8);edit_key(mut w,8)
+    assert w.src=="LDI" && w.cursor==3
+}

@@ -1,0 +1,223 @@
+namespace machine
+
+// The workshop writes to the same 512-byte instruction store as the physical
+// console. Assemble into a scratch image so an error never replaces a running ROM.
+struct Workbench {
+    src:str="", cursor:u64=0, top:u64=0, selection:u64=0, slot:u64=1,
+    console:bool=false, line:str="", output:str="", feedback:str="F5 runs the listing",
+    edited:bool=false, confirm:u64=0, until:f64=0.0, error:u64=0, used:u64=0,
+    mounted:bool=false, setup:bool=false
+}
+fn demo_title(n:u64)->str {
+    match n {0=>"Orbit",1=>"Pulse",2=>"Oscilloscope",3=>"Fireflies",4=>"Bar code",
+        5=>"Counter",6=>"Button test",7=>"Hello",_=>"Untitled"}
+}
+fn demo_source(n:u64)->str {
+    match n {
+        0=>"LDI 4\nOUT 18\nOUT 19\nLOOP: LDA 0\nADI 3\nSTA 0\nIN 1\nADI 24\nOUT 16\nLDA 0\nROL\nIN 1\nOUT 17\nLDI 3\nOUT 26\nLDI 255\nOUT 20\nOUT 24\nJMP LOOP"
+        1=>"LDI 36\nOUT 17\nLDI 8\nOUT 19\nLOOP: LDA 0\nADI 4\nSTA 0\nIN 1\nOUT 18\nLDI 0\nOUT 21\nLDI 240\nOUT 20\nOUT 24\nJMP LOOP"
+        2=>"LDI 2\nOUT 18\nOUT 19\nLOOP: LDA 0\nADI 1\nAND 127\nSTA 0\nOUT 16\nROL\nROL\nIN 1\nOUT 17\nLDI 2\nOUT 26\nLDI 255\nOUT 20\nOUT 24\nJMP LOOP"
+        3=>"LDI 3\nOUT 18\nOUT 19\nLOOP: IN 2\nAND 127\nOUT 16\nIN 2\nAND 63\nADI 8\nOUT 17\nLDI 4\nOUT 26\nLDI 255\nOUT 20\nOUT 24\nJMP LOOP"
+        4=>"LDI 60\nOUT 19\nLDI 10\nOUT 17\nLOOP: LDA 1\nADI 3\nAND 127\nSTA 1\nOUT 16\nIN 2\nOUT 20\nOUT 24\nJMP LOOP"
+        5=>"LDI 55\nOUT 16\nLDI 36\nOUT 17\nLOOP: LDI 0\nOUT 21\nLDA 0\nADI 1\nSTA 0\nOUT 23\nOUT 24\nJMP LOOP"
+        6=>"LDI 55\nOUT 16\nLDI 36\nOUT 17\nLOOP: LDI 0\nOUT 21\nIN 0\nOUT 23\nOUT 24\nJMP LOOP"
+        7=>"LDI 44\nOUT 16\nLDI 36\nOUT 17\nLDI 72\nOUT 22\nLDI 69\nOUT 22\nLDI 76\nOUT 22\nOUT 22\nLDI 79\nOUT 22\nOUT 24\nHLT"
+        _=>""
+    }
+}
+fn cut_text(s:str,a:u64,b:u64)->str {
+    let t=""
+    for i in a..b {let byte=s.byte(i);if byte<128 {t.push_byte(byte)}}
+    t
+}
+fn number8(s:str)->u64 {
+    let n=try {std.text.parse_u64(s)?} catch {_=>return 256u64}
+    if n<=255 {n}else{256}
+}
+fn tokens(s:str)->Vec<str> {
+    let v:Vec<str>=[]
+    let fields=s.split(" ")
+    for word in fields {if word.len()>0 {v.push(word.clone())}}
+    v
+}
+fn compile8(mut w:Workbench,mut c:Cpu)->bool {
+    let lines=w.src.lines()
+    let labels:Vec<str>=[]
+    let values:Vec<u64>=[]
+    let image=[0u8;512]
+    for i in 0..256u64 {image[i*2]=15}
+    let pc=0u64
+    for pass in 0..2u64 {
+        pc=0
+        for i in 0..lines.len() {
+            w.error=i+1
+            let raw=lines[i].split(";")[0].trim().ascii_upper_str()
+            let parts=raw.split(":")
+            if parts.len()>2 {w.feedback="Only one label per line";return false}
+            if parts.len()==2 && pass==0 {
+                let key=parts[0].trim()
+                if key.len()==0 || key.contains(" ") || key.byte(0)<65 {w.feedback="Invalid label";return false}
+                for label in labels {if key==label {w.feedback="Duplicate label";return false}}
+                labels.push(key.clone());values.push(pc)
+            }
+            let words=tokens(parts[parts.len()-1])
+            if words.len()==0 {continue}
+            if pc>=256 {w.feedback="ROM full";return false}
+            if pass==1 {
+                let op=17u64
+                for j in 0..17u64 {if mnemonic(j)==words[0] {op=j;break}}
+                if op>16 {w.feedback="Unknown instruction";return false}
+                let bare=op==14 || op==15
+                if (bare && words.len()!=1) || (!bare && words.len()!=2) {
+                    w.feedback=if bare {"No operand needed"}else{"Expected one operand"}
+                    return false
+                }
+                let arg=0u64
+                if !bare {
+                    arg=number8(words[1])
+                    for j in 0..labels.len() {if labels[j]==words[1] {arg=values[j];break}}
+                    if arg>=256 {w.feedback="Use 0..255 or a defined label";return false}
+                }
+                image[2*pc]=op.to_u8();image[2*pc+1]=arg.to_u8()
+            }
+            pc+=1
+        }
+    }
+    if pc==0 {w.feedback="Type a program first";w.error=1;return false}
+    w.error=0;w.used=pc
+    c.rom=image
+    reset_cpu(mut c)
+    w.feedback="Running  /  $pc words"
+    true
+}
+fn line_start(s:str,at:u64)->u64 {
+    let p=at
+    while p>0 && s.byte(p-1)!=10 {p-=1}
+    p
+}
+fn line_end(s:str,at:u64)->u64 {
+    let p=at
+    while p<s.len() && s.byte(p)!=10 {p+=1}
+    p
+}
+fn line_index(s:str,at:u64)->u64 {
+    let n=0u64
+    for i in 0..at {if s.byte(i)==10 {n+=1}}
+    n
+}
+fn caret(mut w:Workbench,pos:u64) {
+    w.cursor=if pos>w.src.len() {w.src.len()}else{pos}
+    let n=line_index(w.src,w.cursor)
+    if n<w.top {w.top=n}
+    if n>=w.top+20 {w.top=n-19}
+}
+fn revise(mut w:Workbench,a:u64,b:u64,insert:str) {
+    if w.src.len()+insert.len()-(b-a)>8192 {w.feedback="Source limit reached";return}
+    let first=cut_text(w.src,0,a)
+    let last=cut_text(w.src,b,w.src.len())
+    w.src="${first}${insert}$last"
+    w.edited=true;w.error=0;w.confirm=0;w.feedback="Edited  /  F5 to run"
+    caret(mut w,a+insert.len())
+}
+fn edit_key(mut w:Workbench,k:u64) {
+    let a=w.cursor
+    let start=line_start(w.src,a)
+    let end=line_end(w.src,a)
+    if k==8 && a>0 {revise(mut w,a-1,a,"")}
+    if k==46 && a<w.src.len() {revise(mut w,a,a+1,"")}
+    if k==13 {revise(mut w,a,a,"\n")}
+    if k==36 {caret(mut w,start)}
+    if k==35 {caret(mut w,end)}
+    if k==37 && a>0 {caret(mut w,a-1)}
+    if k==39 {caret(mut w,a+1)}
+    if k==38 && start>0 {
+        let p=line_start(w.src,start-1)+(a-start)
+        caret(mut w,if p<start {p}else{start-1})
+    }
+    if k==40 && end<w.src.len() {
+        let max=line_end(w.src,end+1)
+        let p=end+1+(a-start)
+        caret(mut w,if p<=max {p}else{max})
+    }
+}
+fn lab_run(mut s:State) {
+    if s.dirty {s.lab.feedback="Save existing ROM edits first";return}
+    if !compile8(mut s.lab,mut s.cpu) {return}
+    s.cart=5;s.running=true;s.phase=0.0;s.rate=5;s.pose.lift=0.0
+    s.lab.mounted=true;s.lab.confirm=0
+    s.view=4;s.dest=bookmark(4,0)
+    s.held=[false;256];s.latched=0
+}
+fn lab_open(mut s:State,terminal:bool) {
+    if !s.lab.setup {
+        s.lab.src=demo_source(0)
+        s.lab.setup=true
+        s.lab.output="BM-8  /  READY\nTYPE HELP FOR COMMANDS"
+    }
+    s.lab.console=terminal
+    s.menu=5;s.visible=true;s.pending=0;s.drag=false
+    s.held=[false;256];s.latched=0
+}
+fn lab_select(mut s:State,n:u64) {
+    if s.lab.edited && (s.lab.confirm!=100+n || s.elapsed>=s.lab.until) {
+        s.lab.confirm=100+n;s.lab.until=s.elapsed+3.0
+        s.lab.feedback="Unsaved. Repeat to discard."
+        return
+    }
+    s.lab.selection=n;s.lab.edited=false;s.lab.confirm=0;s.lab.src=demo_source(n)
+    s.lab.error=0;caret(mut s.lab,0)
+    s.lab.feedback="Ready  /  F5 to run"
+}
+fn slot_op(mut s:State,save:bool) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let slot=s.lab.slot
+    let path="Programs/slot$slot.bm8src"
+    let exists=std.sys.Fs.exists(path)?
+    let action=if save {slot}else{slot+10}
+    if exists && (save || s.lab.edited) && (s.lab.confirm!=action || s.elapsed>=s.lab.until) {
+        s.lab.confirm=action;s.lab.until=s.elapsed+3.0
+        s.lab.feedback=if save {"Repeat to replace slot $slot"}else{"Repeat to discard edits"}
+        return
+    }
+    if save {
+        if !std.sys.Fs.exists("Programs")? {std.sys.Fs.create_dir("Programs")?}
+        let data:Vec<u8>=[]
+        data.push_str(s.lab.src)
+        std.sys.Fs.write_atomic(path,data)?
+        s.lab.feedback="Saved slot $slot"
+    }else{
+        if !exists {s.lab.feedback="Slot $slot is empty";return}
+        let bytes=std.sys.Fs.read(path)?
+        if bytes.len()>8192 {s.lab.feedback="File too large";return}
+        let text=""
+        for b in bytes {
+            if b==13 {continue}
+            if b!=10 && (b<32 || b>126) {s.lab.feedback="ASCII files only";return}
+            if b<128 {text.push_byte(upper_byte(b))}
+        }
+        s.lab.src=move text;s.lab.selection=8;s.lab.error=0
+        caret(mut s.lab,0)
+        s.lab.feedback="Loaded slot $slot"
+    }
+    s.lab.edited=false;s.lab.confirm=0
+}
+fn lab_disk(mut s:State,save:bool) needs {std.sys.Fs} {
+    slot_op(mut s,save) catch {std.sys.IoError {..}=>s.lab.feedback="Disk error"}
+}
+test "assembler resolves forward labels, protects the last ROM on errors" {
+    let w=Workbench{src:"JMP DONE\nLDI 1\nDONE: LDI 42\nHLT"}
+    let c=Cpu{}
+    assert compile8(mut w,mut c)
+    for _ in 0..3u64 {tick(mut c)}
+    assert c.a==42 && c.stopped
+    w.src="LDI 256"
+    assert !compile8(mut w,mut c) && c.rom[0]==10 && w.error==1
+}
+test "every example assembles and presents on the real CRT" {
+    let c=Cpu{}
+    for i in 0..8u64 {
+        let w=Workbench{src:demo_source(i)}
+        assert compile8(mut w,mut c)
+        for _ in 0..100u64 {tick(mut c)}
+        assert c.video.frames>0
+    }
+}

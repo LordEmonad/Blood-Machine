@@ -1,0 +1,116 @@
+namespace machine
+
+fn tube_vertex()->str {
+    let g=Shader{}
+    let v_tc=interface_var(mut g,"varying","vec2","tc")
+    shader_fn(mut g,"void","main",[])
+    {
+        assign(mut g, v_tc, component(symbol("gl_MultiTexCoord0"),"xy"))
+        assign(mut g, symbol("gl_Position"), times(symbol("gl_ModelViewProjectionMatrix"), symbol("gl_Vertex")))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}
+
+fn tube_fragment()->str {
+    let g=Shader{}
+    let v_pixels=interface_var(mut g,"uniform","sampler2D","pixels")
+    let v_wadPalette=interface_var(mut g,"uniform","sampler2D","wadPalette")
+    let v_tube=interface_var(mut g,"uniform","vec4","tube")
+    let v_tc=interface_var(mut g,"varying","vec2","tc")
+    shader_fn(mut g,"vec3","palette",[argument("float","n")])
+    {
+        let v_n=symbol("n")
+        let v_b=variable(mut g, "float", "b", fx_floor(ratio(v_n, lit(16.0))))
+        let v_l=variable(mut g, "float", "l", ratio(fx_mod(v_n, lit(16.0)), lit(15.0)))
+        let v_hue=variable(mut g, "vec3", "hue", fx_vec3_3(lit(0.89), lit(1.0), lit(0.9)))
+        when_pixel(mut g, same(v_b, lit(1.0)))
+        {
+            assign(mut g, v_hue, fx_vec3_3(lit(0.12), lit(1.0), lit(0.7)))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_b, lit(2.0)))
+        {
+            assign(mut g, v_hue, fx_vec3_3(lit(1.0), lit(0.66), lit(0.22)))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_b, lit(3.0)))
+        {
+            assign(mut g, v_hue, fx_vec3_3(lit(1.0), lit(0.16), lit(0.075)))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_b, lit(4.0)))
+        {
+            assign(mut g, v_hue, fx_vec3_3(lit(0.37), lit(0.72), lit(1.0)))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_b, lit(5.0)))
+        {
+            assign(mut g, v_hue, fx_vec3_3(lit(0.89), lit(0.36), lit(1.0)))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, higher(v_b, lit(5.0)))
+        {
+            assign(mut g, v_hue, plus(lit(0.64), times(lit(0.36), fx_cos(plus(times(v_b, lit(0.58)), fx_vec3_3(lit(0.4), lit(2.5), lit(4.5)))))))
+        }
+        close_scope(mut g)
+        yield_value(mut g, plus(times(times(times(v_hue, v_l), v_l), lit(1.42)), times(times(v_hue, v_l), lit(0.19))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"vec3","sampleTube",[argument("vec2","uv")])
+    {
+        let v_uv=symbol("uv")
+        let v_value=variable(mut g, "float", "value", component(fx_texture2D(v_pixels, v_uv),"r"))
+        when_pixel(mut g, lower(component(v_tube,"x"), lit(0.5)))
+        {
+            yield_value(mut g, times(v_value, fx_vec3_3(lit(0.26), lit(1.28), lit(0.72))))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, higher(component(v_tube,"x"), lit(1.5)))
+        {
+            yield_value(mut g, component(fx_texture2D(v_wadPalette, fx_vec2_2(ratio(plus(times(v_value, lit(255.0)), lit(0.5)), lit(256.0)), lit(0.5))),"rgb"))
+        }
+        close_scope(mut g)
+        yield_value(mut g, fx_palette(fx_floor(plus(times(v_value, lit(255.0)), lit(0.5)))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"void","main",[])
+    {
+        let v_p=variable(mut g, "vec2", "p", minus(times(v_tc, lit(2.0)), lit(1.0)))
+        let v_uv=variable(mut g, "vec2", "uv", plus(times(times(v_p, plus(lit(1.0), times(fx_dot(v_p, v_p), lit(0.023)))), lit(0.493)), lit(0.5)))
+        when_pixel(mut g, higher(component(v_tube,"x"), lit(1.5)))
+        {
+            assign(mut g, v_uv, plus(times(times(v_p, plus(lit(1.0), times(fx_dot(v_p, v_p), lit(0.009)))), lit(0.491)), lit(0.5)))
+        }
+        close_scope(mut g)
+
+        // Mask the edges of the curved glass before drawing the phosphor glow.
+        let v_halfsize=variable(mut g, "vec2", "halfsize", fx_vec2_2(lit(1.0), lit(0.625)))
+        let v_q=variable(mut g, "vec2", "q", plus(minus(fx_abs(times(v_p, v_halfsize)), v_halfsize), fx_vec2_1(lit(0.115))))
+        let v_glass=variable(mut g, "float", "glass", minus(lit(1.0), fx_smoothstep(lit(0.096), lit(0.115), fx_length(fx_max(v_q, lit(0.0))))))
+        let v_grid=variable(mut g, "vec2", "grid", fx_mix(fx_vec2_2(lit(128.0), lit(80.0)), fx_vec2_2(lit(320.0), lit(200.0)), fx_min(lit(1.0), component(v_tube,"x"))))
+        let v_dx=variable(mut g, "vec2", "dx", ratio(lit(1.0), v_grid))
+        let v_c=variable(mut g, "vec3", "c", fx_sampleTube(v_uv))
+        let v_glow=variable(mut g, "vec3", "glow", plus(plus(plus(fx_sampleTube(plus(v_uv, fx_vec2_2(component(v_dx,"x"), lit(0.0)))), fx_sampleTube(minus(v_uv, fx_vec2_2(component(v_dx,"x"), lit(0.0))))), fx_sampleTube(plus(v_uv, fx_vec2_2(lit(0.0), component(v_dx,"y"))))), fx_sampleTube(minus(v_uv, fx_vec2_2(lit(0.0), component(v_dx,"y"))))))
+        let v_pen=variable(mut g, "vec2", "pen", fx_abs(minus(times(v_uv, v_grid), component(v_tube,"yz"))))
+        when_pixel(mut g, both(both(lower(fx_max(component(v_pen,"x"), component(v_pen,"y")), lit(6.0)), higher(fx_max(component(v_pen,"x"), component(v_pen,"y")), lit(2.0))), lower(fx_min(component(v_pen,"x"), component(v_pen,"y")), lit(1.0))))
+        {
+            assign(mut g, v_c, fx_vec3_1(lit(1.0)))
+        }
+        close_scope(mut g)
+
+        // Fade scan lines as projected pixels get smaller to reduce shimmer.
+        let v_scan=variable(mut g, "float", "scan", minus(lit(0.93), times(times(lit(0.105), fx_cos(times(times(component(v_uv,"y"), component(v_grid,"y")), lit(6.283185)))), minus(lit(1.0), fx_smoothstep(lit(0.23), lit(0.65), times(fx_fwidth(component(v_uv,"y")), component(v_grid,"y")))))))
+        let v_light=variable(mut g, "vec3", "light", times(plus(times(v_c, v_scan), times(v_glow, lit(0.052))), minus(lit(0.99), times(lit(0.109), fx_dot(v_p, v_p)))))
+        // A triad mask locked to display pixels avoids a crawling moire on the
+        // tube during the move from the bridge. Dissolve it at viewing distance.
+        let v_mask=variable(mut g,"float","mask",minus(lit(1.0),fx_smoothstep(lit(0.29),lit(0.68),times(fx_fwidth(component(v_uv,"x")),component(v_grid,"x")))))
+        let v_dot=variable(mut g,"vec3","dotMask",fx_cos(plus(times(component(symbol("gl_FragCoord"),"x"),lit(2.094395)),fx_vec3_3(lit(0.0),lit(2.094395),lit(4.18879)))))
+        assign(mut g,v_light,times(v_light,plus(lit(1.0),times(times(v_dot,v_mask),lit(0.055)))))
+        assign(mut g, v_light, plus(v_light, plus(fx_vec3_3(lit(0.014), lit(0.038), lit(0.044)), times(fx_vec3_3(lit(0.058), lit(0.093), lit(0.118)), fx_pow(fx_max(lit(0.0), minus(lit(1.0), component(v_tc,"y"))), lit(4.0))))))
+        assign(mut g, v_light, plus(v_light, times(times(fx_vec3_3(lit(0.075), lit(0.09), lit(0.102)), fx_exp(times(negative(fx_abs(plus(plus(times(component(v_p,"x"), lit(0.19)), component(v_p,"y")), lit(0.77)))), lit(16.0)))), fx_max(lit(0.0), plus(negative(component(v_p,"x")), lit(0.1))))))
+        assign(mut g, symbol("gl_FragColor"), fx_vec4_2(fx_mix(fx_vec3_3(lit(0.028), lit(0.025), lit(0.029)), v_light, v_glass), lit(1.0)))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}

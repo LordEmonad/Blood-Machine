@@ -1,0 +1,724 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / p_lights
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_T_FireFlicker(arg_flick:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_count=0u32
+    let v_mul=0u32
+    let v_lightlevel=0u32
+    let v_storemerge_in=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_count=(arg_flick+16u32)
+                let v2=read32(v_count)
+                let v_dec=(v2+0xffffffffu32)
+                write32(v_count,v_dec)
+                let v_tobool_not=flag(v_dec==0u32)
+                if v_tobool_not!=0 {
+                    let v_call=d_P_Random()
+                    let v_and=(v_call<<4u32)
+                    v_mul=(v_and&48u32)
+                    let v_sector=(arg_flick+12u32)
+                    let v11=read32(v_sector)
+                    v_lightlevel=(v11+12u32)
+                    let v13=read16(v_lightlevel)
+                    let v_conv=(v13).to_i16().to_i32().to_u32()
+                    let v_sub=(v_conv-v_mul)
+                    let v_minlight=(arg_flick+24u32)
+                    let v17=read32(v_minlight)
+                    let v_cmp=flag((v_sub).to_i32()<(v17).to_i32())
+                    if v_cmp!=0 {
+                        let next_v_storemerge_in=v17
+                        v_storemerge_in=next_v_storemerge_in
+                        section=3
+                        continue
+                    } else {
+                        let v_maxlight=(arg_flick+20u32)
+                        let v21=read32(v_maxlight)
+                        let v_sub7=(v21-v_mul)
+                        let next_v_storemerge_in=v_sub7
+                        v_storemerge_in=next_v_storemerge_in
+                        section=3
+                        continue
+                    }
+                } else {
+                    section=4
+                    continue
+                }
+            }
+            3=>{
+                let v_storemerge=(v_storemerge_in&65535u32)
+                write16(v_lightlevel,v_storemerge)
+                write32(v_count,4u32)
+                section=4
+                continue
+            }
+            4=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_SpawnFireFlicker(arg_sector:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_special=(arg_sector+14u32)
+    write16(v_special,0u32)
+    let v_call=d_Z_Malloc(28u32,51u32,0u32)
+    let _=d_P_AddThinker(v_call)
+    let v_function=(v_call+8u32)
+    write32(v_function,id_d_T_FireFlicker)
+    let v_sector2=(v_call+12u32)
+    write32(v_sector2,arg_sector)
+    let v_lightlevel=(arg_sector+12u32)
+    let v10=read16(v_lightlevel)
+    let v_conv=(v10).to_i16().to_i32().to_u32()
+    let v_maxlight=(v_call+20u32)
+    write32(v_maxlight,v_conv)
+    let v14=read16(v_lightlevel)
+    let v_conv4=(v14).to_i16().to_i32().to_u32()
+    let v_call5=d_P_FindMinSurroundingLight(arg_sector,v_conv4)
+    let v_add=(v_call5+16u32)
+    let v_minlight=(v_call+24u32)
+    write32(v_minlight,v_add)
+    let v_count=(v_call+16u32)
+    write32(v_count,4u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_T_LightFlash(arg_flash:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_count=0u32
+    let v_lightlevel=0u32
+    let v__sink26=0u32
+    let v__sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_count=(arg_flash+16u32)
+                let v2=read32(v_count)
+                let v_dec=(v2+0xffffffffu32)
+                write32(v_count,v_dec)
+                let v_tobool_not=flag(v_dec==0u32)
+                if v_tobool_not!=0 {
+                    let v_sector=(arg_flash+12u32)
+                    let v8=read32(v_sector)
+                    v_lightlevel=(v8+12u32)
+                    let v10=read16(v_lightlevel)
+                    let v_conv=(v10).to_i16().to_i32().to_u32()
+                    let v_maxlight=(arg_flash+20u32)
+                    let v13=read32(v_maxlight)
+                    let v_cmp=flag(v13==v_conv)
+                    if v_cmp!=0 {
+                        let v_minlight=(arg_flash+24u32)
+                        let v17=read32(v_minlight)
+                        let next_v__sink26=v17
+                        let next_v__sink=32u32
+                        v__sink26=next_v__sink26
+                        v__sink=next_v__sink
+                        section=3
+                        continue
+                    } else {
+                        let next_v__sink26=v13
+                        let next_v__sink=28u32
+                        v__sink26=next_v__sink26
+                        v__sink=next_v__sink
+                        section=3
+                        continue
+                    }
+                } else {
+                    section=4
+                    continue
+                }
+            }
+            3=>{
+                let v_conv8=(v__sink26&65535u32)
+                write16(v_lightlevel,v_conv8)
+                let v_call11=d_P_Random()
+                let v_maxtime=(arg_flash+v__sink)
+                let v25=read32(v_maxtime)
+                let v_and12=(v25&v_call11)
+                let v_add13=(v_and12+1u32)
+                write32(v_count,v_add13)
+                section=4
+                continue
+            }
+            4=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_SpawnLightFlash(arg_sector:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_special=(arg_sector+14u32)
+    write16(v_special,0u32)
+    let v_call=d_Z_Malloc(36u32,51u32,0u32)
+    let _=d_P_AddThinker(v_call)
+    let v_function=(v_call+8u32)
+    write32(v_function,id_d_T_LightFlash)
+    let v_sector2=(v_call+12u32)
+    write32(v_sector2,arg_sector)
+    let v_lightlevel=(arg_sector+12u32)
+    let v10=read16(v_lightlevel)
+    let v_conv=(v10).to_i16().to_i32().to_u32()
+    let v_maxlight=(v_call+20u32)
+    write32(v_maxlight,v_conv)
+    let v14=read16(v_lightlevel)
+    let v_conv4=(v14).to_i16().to_i32().to_u32()
+    let v_call5=d_P_FindMinSurroundingLight(arg_sector,v_conv4)
+    let v_minlight=(v_call+24u32)
+    write32(v_minlight,v_call5)
+    let v_maxtime=(v_call+28u32)
+    write32(v_maxtime,64u32)
+    let v_mintime=(v_call+32u32)
+    write32(v_mintime,7u32)
+    let v_call6=d_P_Random()
+    let v24=read32(v_maxtime)
+    let v_and=(v24&v_call6)
+    let v_add=(v_and+1u32)
+    let v_count=(v_call+16u32)
+    write32(v_count,v_add)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_T_StrobeFlash(arg_flash:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_count=0u32
+    let v_lightlevel=0u32
+    let v__sink23=0u32
+    let v__sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_count=(arg_flash+16u32)
+                let v2=read32(v_count)
+                let v_dec=(v2+0xffffffffu32)
+                write32(v_count,v_dec)
+                let v_tobool_not=flag(v_dec==0u32)
+                if v_tobool_not!=0 {
+                    let v_sector=(arg_flash+12u32)
+                    let v8=read32(v_sector)
+                    v_lightlevel=(v8+12u32)
+                    let v10=read16(v_lightlevel)
+                    let v_conv=(v10).to_i16().to_i32().to_u32()
+                    let v_minlight=(arg_flash+20u32)
+                    let v13=read32(v_minlight)
+                    let v_cmp=flag(v13==v_conv)
+                    if v_cmp!=0 {
+                        let v_maxlight=(arg_flash+24u32)
+                        let v17=read32(v_maxlight)
+                        let next_v__sink23=v17
+                        let next_v__sink=32u32
+                        v__sink23=next_v__sink23
+                        v__sink=next_v__sink
+                        section=3
+                        continue
+                    } else {
+                        let next_v__sink23=v13
+                        let next_v__sink=28u32
+                        v__sink23=next_v__sink23
+                        v__sink=next_v__sink
+                        section=3
+                        continue
+                    }
+                } else {
+                    section=4
+                    continue
+                }
+            }
+            3=>{
+                let v_conv8=(v__sink23&65535u32)
+                write16(v_lightlevel,v_conv8)
+                let v_darktime=(arg_flash+v__sink)
+                let v24=read32(v_darktime)
+                write32(v_count,v24)
+                section=4
+                continue
+            }
+            4=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_SpawnStrobeFlash(arg_sector:u32,arg_fastOrSlow:u32,arg_inSync:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_call=0u32
+    let v__sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_call=d_Z_Malloc(36u32,51u32,0u32)
+                let _=d_P_AddThinker(v_call)
+                let v_sector1=(v_call+12u32)
+                write32(v_sector1,arg_sector)
+                let v_darktime=(v_call+28u32)
+                write32(v_darktime,arg_fastOrSlow)
+                let v_brighttime=(v_call+32u32)
+                write32(v_brighttime,5u32)
+                let v_function=(v_call+8u32)
+                write32(v_function,id_d_T_StrobeFlash)
+                let v_lightlevel=(arg_sector+12u32)
+                let v14=read16(v_lightlevel)
+                let v_conv=(v14).to_i16().to_i32().to_u32()
+                let v_maxlight=(v_call+24u32)
+                write32(v_maxlight,v_conv)
+                let v18=read16(v_lightlevel)
+                let v_conv4=(v18).to_i16().to_i32().to_u32()
+                let v_call5=d_P_FindMinSurroundingLight(arg_sector,v_conv4)
+                let v_minlight=(v_call+20u32)
+                let v22=read32(v_maxlight)
+                let v_cmp=flag(v_call5==v22)
+                let v_spec_store_select=if v_cmp!=0 {0u32}else{v_call5}
+                write32(v_minlight,v_spec_store_select)
+                let v_special=(arg_sector+14u32)
+                write16(v_special,0u32)
+                let v_tobool_not=flag(arg_inSync==0u32)
+                if v_tobool_not!=0 {
+                    let v_call11=d_P_Random()
+                    let v_and=(v_call11&7u32)
+                    let v_add=(v_and+1u32)
+                    let next_v__sink=v_add
+                    v__sink=next_v__sink
+                    section=2
+                    continue
+                } else {
+                    let next_v__sink=1u32
+                    v__sink=next_v__sink
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                let v35=(v_call+16u32)
+                write32(v35,v__sink)
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_EV_StartLightStrobing(arg_line:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_secnum_0=0u32
+    let v_call=0u32
+    let v_arrayidx=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let next_v_secnum_0=0xffffffffu32
+                v_secnum_0=next_v_secnum_0
+                section=1
+                continue
+            }
+            1=>{
+                v_call=d_P_FindSectorFromLineTag(arg_line,v_secnum_0)
+                let v_cmp=flag((v_call).to_i32()>(0xffffffffu32).to_i32())
+                if v_cmp!=0 {
+                    let v6=read32(g_sectors)
+                    v_arrayidx=(v6+v_call*88u32)
+                    let v_specialdata=(v_arrayidx+76u32)
+                    let v9=read32(v_specialdata)
+                    let v_tobool_not=flag(v9==0u32)
+                    if v_tobool_not!=0 {
+                        let _=d_P_SpawnStrobeFlash(v_arrayidx,35u32,0u32)
+                        section=4
+                        continue
+                    } else {
+                        section=4
+                        continue
+                    }
+                } else {
+                    return 0u32
+                }
+            }
+            4=>{
+                let next_v_secnum_0=v_call
+                v_secnum_0=next_v_secnum_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_EV_TurnTagLightsOff(arg_line:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_tag1=0u32
+    let v_sector_0=0u32
+    let v_j_0=0u32
+    let v_lightlevel=0u32
+    let v_linecount=0u32
+    let v_lines=0u32
+    let v_min_0=0u32
+    let v_i_0=0u32
+    let v_call=0u32
+    let v_min_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v1=read32(g_sectors)
+                v_tag1=(arg_line+20u32)
+                let next_v_sector_0=v1
+                let next_v_j_0=0u32
+                v_sector_0=next_v_sector_0
+                v_j_0=next_v_j_0
+                section=1
+                continue
+            }
+            1=>{
+                let v6=read32(g_numsectors)
+                let v_cmp=flag((v_j_0).to_i32()<(v6).to_i32())
+                if v_cmp!=0 {
+                    let v_tag=(v_sector_0+16u32)
+                    let v10=read16(v_tag)
+                    let v11=read16(v_tag1)
+                    let v_cmp3=flag(v10==v11)
+                    if v_cmp3!=0 {
+                        v_lightlevel=(v_sector_0+12u32)
+                        let v15=read16(v_lightlevel)
+                        let v_conv5=(v15).to_i16().to_i32().to_u32()
+                        v_linecount=(v_sector_0+80u32)
+                        v_lines=(v_sector_0+84u32)
+                        let next_v_min_0=v_conv5
+                        let next_v_i_0=0u32
+                        v_min_0=next_v_min_0
+                        v_i_0=next_v_i_0
+                        section=4
+                        continue
+                    } else {
+                        section=9
+                        continue
+                    }
+                } else {
+                    return 0u32
+                }
+            }
+            4=>{
+                let v22=read32(v_linecount)
+                let v_cmp7=flag((v_i_0).to_i32()<(v22).to_i32())
+                if v_cmp7!=0 {
+                    let v25=read32(v_lines)
+                    let v_arrayidx=(v25+v_i_0*4u32)
+                    let v27=read32(v_arrayidx)
+                    v_call=d_getNextSector(v27,v_sector_0)
+                    let v_tobool_not=flag(v_call==0u32)
+                    if v_tobool_not!=0 {
+                        let next_v_min_1=v_min_0
+                        v_min_1=next_v_min_1
+                        section=7
+                        continue
+                    } else {
+                        let v_lightlevel11=(v_call+12u32)
+                        let v32=read16(v_lightlevel11)
+                        let v_conv12=(v32).to_i16().to_i32().to_u32()
+                        let v_spec_select=smin(v_min_0,v_conv12)
+                        let next_v_min_1=v_spec_select
+                        v_min_1=next_v_min_1
+                        section=7
+                        continue
+                    }
+                } else {
+                    let v_conv19=(v_min_0&65535u32)
+                    write16(v_lightlevel,v_conv19)
+                    section=9
+                    continue
+                }
+            }
+            7=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_min_0=v_min_1
+                let next_v_i_0=v_inc
+                v_min_0=next_v_min_0
+                v_i_0=next_v_i_0
+                section=4
+                continue
+            }
+            9=>{
+                let v_inc23=(v_j_0+1u32)
+                let v_incdec_ptr=(v_sector_0+88u32)
+                let next_v_sector_0=v_incdec_ptr
+                let next_v_j_0=v_inc23
+                v_sector_0=next_v_sector_0
+                v_j_0=next_v_j_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_EV_LightTurnOn(arg_line:u32,arg_bright:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_tag1=0u32
+    let v_sector_0=0u32
+    let v_i_0=0u32
+    let v_bright_addr_0=0u32
+    let v_linecount=0u32
+    let v_lines=0u32
+    let v_j_0=0u32
+    let v_bright_addr_1=0u32
+    let v_call=0u32
+    let v_bright_addr_2=0u32
+    let v_bright_addr_3=0u32
+    let v_bright_addr_4=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v2=read32(g_sectors)
+                v_tag1=(arg_line+20u32)
+                let next_v_sector_0=v2
+                let next_v_i_0=0u32
+                let next_v_bright_addr_0=arg_bright
+                v_sector_0=next_v_sector_0
+                v_i_0=next_v_i_0
+                v_bright_addr_0=next_v_bright_addr_0
+                section=1
+                continue
+            }
+            1=>{
+                let v8=read32(g_numsectors)
+                let v_cmp=flag((v_i_0).to_i32()<(v8).to_i32())
+                if v_cmp!=0 {
+                    let v_tag=(v_sector_0+16u32)
+                    let v12=read16(v_tag)
+                    let v13=read16(v_tag1)
+                    let v_cmp3=flag(v12==v13)
+                    if v_cmp3!=0 {
+                        let v_tobool_not=flag(v_bright_addr_0==0u32)
+                        if v_tobool_not!=0 {
+                            v_linecount=(v_sector_0+80u32)
+                            v_lines=(v_sector_0+84u32)
+                            let next_v_j_0=0u32
+                            let next_v_bright_addr_1=0u32
+                            v_j_0=next_v_j_0
+                            v_bright_addr_1=next_v_bright_addr_1
+                            section=5
+                            continue
+                        } else {
+                            let next_v_bright_addr_3=v_bright_addr_0
+                            v_bright_addr_3=next_v_bright_addr_3
+                            section=9
+                            continue
+                        }
+                    } else {
+                        let next_v_bright_addr_4=v_bright_addr_0
+                        v_bright_addr_4=next_v_bright_addr_4
+                        section=10
+                        continue
+                    }
+                } else {
+                    return 0u32
+                }
+            }
+            5=>{
+                let v23=read32(v_linecount)
+                let v_cmp7=flag((v_j_0).to_i32()<(v23).to_i32())
+                if v_cmp7!=0 {
+                    let v26=read32(v_lines)
+                    let v_arrayidx=(v26+v_j_0*4u32)
+                    let v28=read32(v_arrayidx)
+                    v_call=d_getNextSector(v28,v_sector_0)
+                    let v_tobool10_not=flag(v_call==0u32)
+                    if v_tobool10_not!=0 {
+                        let next_v_bright_addr_2=v_bright_addr_1
+                        v_bright_addr_2=next_v_bright_addr_2
+                        section=8
+                        continue
+                    } else {
+                        let v_lightlevel=(v_call+12u32)
+                        let v33=read16(v_lightlevel)
+                        let v_conv12=(v33).to_i16().to_i32().to_u32()
+                        let v_spec_select=smax(v_bright_addr_1,v_conv12)
+                        let next_v_bright_addr_2=v_spec_select
+                        v_bright_addr_2=next_v_bright_addr_2
+                        section=8
+                        continue
+                    }
+                } else {
+                    let next_v_bright_addr_3=v_bright_addr_1
+                    v_bright_addr_3=next_v_bright_addr_3
+                    section=9
+                    continue
+                }
+            }
+            8=>{
+                let v_inc=(v_j_0+1u32)
+                let next_v_j_0=v_inc
+                let next_v_bright_addr_1=v_bright_addr_2
+                v_j_0=next_v_j_0
+                v_bright_addr_1=next_v_bright_addr_1
+                section=5
+                continue
+            }
+            9=>{
+                let v_conv20=(v_bright_addr_3&65535u32)
+                let v_lightlevel21=(v_sector_0+12u32)
+                write16(v_lightlevel21,v_conv20)
+                let next_v_bright_addr_4=v_bright_addr_3
+                v_bright_addr_4=next_v_bright_addr_4
+                section=10
+                continue
+            }
+            10=>{
+                let v_inc24=(v_i_0+1u32)
+                let v_incdec_ptr=(v_sector_0+88u32)
+                let next_v_sector_0=v_incdec_ptr
+                let next_v_i_0=v_inc24
+                let next_v_bright_addr_0=v_bright_addr_4
+                v_sector_0=next_v_sector_0
+                v_i_0=next_v_i_0
+                v_bright_addr_0=next_v_bright_addr_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_T_Glow(arg_g:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_direction=0u32
+    let v_lightlevel3=0u32
+    let v12=0u32
+    let v_lightlevel18=0u32
+    let v29=0u32
+    let v__sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_direction=(arg_g+24u32)
+                let v2=read32(v_direction)
+                match v2 {
+                    4294967295=>{
+                        section=1
+                        continue
+                    }
+                    1=>{
+                        section=3
+                        continue
+                    }
+                    _=>{
+                        section=6
+                        continue
+                    }
+                }
+            }
+            1=>{
+                let v_sector=(arg_g+12u32)
+                let v5=read32(v_sector)
+                let v_lightlevel=(v5+12u32)
+                let v7=read16(v_lightlevel)
+                let v_sub=((v7+65528u32)&65535u32)
+                write16(v_lightlevel,v_sub)
+                let v10=read32(v_sector)
+                v_lightlevel3=(v10+12u32)
+                v12=read16(v_lightlevel3)
+                let v_conv4=(v12).to_i16().to_i32().to_u32()
+                let v_minlight=(arg_g+16u32)
+                let v15=read32(v_minlight)
+                let v_cmp_not=flag((v15).to_i32()<(v_conv4).to_i32())
+                if v_cmp_not!=0 {
+                    section=6
+                    continue
+                } else {
+                    let v_add=((v12+8u32)&65535u32)
+                    write16(v_lightlevel3,v_add)
+                    let next_v__sink=1u32
+                    v__sink=next_v__sink
+                    section=5
+                    continue
+                }
+            }
+            3=>{
+                let v_sector12=(arg_g+12u32)
+                let v22=read32(v_sector12)
+                let v_lightlevel13=(v22+12u32)
+                let v24=read16(v_lightlevel13)
+                let v_add15=((v24+8u32)&65535u32)
+                write16(v_lightlevel13,v_add15)
+                let v27=read32(v_sector12)
+                v_lightlevel18=(v27+12u32)
+                v29=read16(v_lightlevel18)
+                let v_conv19=(v29).to_i16().to_i32().to_u32()
+                let v_maxlight=(arg_g+20u32)
+                let v32=read32(v_maxlight)
+                let v_cmp20_not=flag((v32).to_i32()>(v_conv19).to_i32())
+                if v_cmp20_not!=0 {
+                    section=6
+                    continue
+                } else {
+                    let v_sub26=((v29+65528u32)&65535u32)
+                    write16(v_lightlevel18,v_sub26)
+                    let next_v__sink=0xffffffffu32
+                    v__sink=next_v__sink
+                    section=5
+                    continue
+                }
+            }
+            5=>{
+                write32(v_direction,v__sink)
+                section=6
+                continue
+            }
+            6=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_SpawnGlowingLight(arg_sector:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_call=d_Z_Malloc(28u32,51u32,0u32)
+    let _=d_P_AddThinker(v_call)
+    let v_sector1=(v_call+12u32)
+    write32(v_sector1,arg_sector)
+    let v_lightlevel=(arg_sector+12u32)
+    let v6=read16(v_lightlevel)
+    let v_conv=(v6).to_i16().to_i32().to_u32()
+    let v_call2=d_P_FindMinSurroundingLight(arg_sector,v_conv)
+    let v_minlight=(v_call+16u32)
+    write32(v_minlight,v_call2)
+    let v11=read16(v_lightlevel)
+    let v_conv4=(v11).to_i16().to_i32().to_u32()
+    let v_maxlight=(v_call+20u32)
+    write32(v_maxlight,v_conv4)
+    let v_function=(v_call+8u32)
+    write32(v_function,id_d_T_Glow)
+    let v_direction=(v_call+24u32)
+    write32(v_direction,0xffffffffu32)
+    let v_special=(arg_sector+14u32)
+    write16(v_special,0u32)
+    return 0u32
+}

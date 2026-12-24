@@ -1,0 +1,107 @@
+namespace machine
+
+// A blade shares its two sliding edges with its neighbours. At a zero
+// aperture the inner corners coincide, concealing the camera cut.
+fn blade_point(r:f64,u:f64,d:f64) needs {Native} {
+    let x=r+0.573576436*d
+    let y=0.819152044*d
+    v(x-u*(0.133974596*x+0.5*y),y+u*(0.5*x-0.133974596*y),0.0)
+}
+fn blade_band(r:f64,a:f64,b:f64,near:f64,far:f64,low:u32,high:u32,alpha:f64) needs {Native} {
+    begin()
+    ink(low,alpha);blade_point(r,a,near);blade_point(r,a,far)
+    ink(high,alpha);blade_point(r,b,far);blade_point(r,b,near)
+    end()
+}
+fn iris(t:f64,w:f64,h:f64) needs {Native} {
+    if t<=4.43 || t>=5.85 {return}
+    let close=1.0-smooth((t-4.43)/0.49)
+    let open=smooth((t-5.005)/0.845)
+    let r=(w+h)*(close+open)
+    if r>w+h-1.0 {return}
+    push(0.0,0.0,0.0)
+    rz(23.0+42.0*(open-close))
+    for blade in 0..12u64 {
+        let far=2.1*(w+h)
+        let lit=0.55+0.43*cos(blade.to_f64()*RAD*30.0+3.9*t)
+        blade_band(r,0.0,1.0,0.0,far,0x0a0b12,0x05060a,1.0)
+        for j in 0..44u64 {
+            let u=j.to_f64()/44.0
+            let edge=clamp(1.0-abs(u-0.17)*6.3,0.0,1.0)
+            let reflection=clamp(1.0-abs(u-0.58-0.28*lit)*4.1,0.0,1.0)
+            let sheen=(0.1+reflection*0.15+edge*edge*0.22)*(0.6+lit*0.53)
+            blade_band(r,u,u+0.0231,0.0,far,0xbcb5af,0x8896ac,sheen)
+        }
+        for j in 0..3u64 {
+            let d=j.to_f64()*173.0+98.0
+            blade_band(r,0.18,0.98,d,d+1.8,0x000000,0x17100c,0.88)
+            blade_band(r,0.18,0.98,d+1.8,d+3.0,0x807971,0x6e655b,0.45)
+        }
+        for j in 0..9u64 {
+            let d=215.0+j.to_f64()*12.0
+            blade_band(r,0.55,0.84,d,d+6.0,0x090808,0x050506,0.93)
+            blade_band(r,0.55,0.84,d+6.0,d+7.0,0x827363,0x625b58,0.65)
+        }
+        blade_band(r,0.89,0.906,0.0,far,0x151515,0x000000,1.0)
+        blade_band(r,0.906,0.914,0.0,far,0x554637,0x181718,1.0)
+        blade_band(r,0.0,0.015,0.0,far,0x09080a,0x09080a,1.0)
+        blade_band(r,0.015,0.023,0.0,far,0x6b4331,0xffce8f,0.82)
+        blade_band(r,0.023,0.04,0.0,far,0x633e25,0x231b18,1.0)
+        blade_band(r,0.045,0.09,0.0,far,0x181017,0x292027,0.8)
+        blade_band(r,0.094,0.1,0.0,far,0xbb8948,0x512c1b,lit)
+        blade_band(r,0.12,0.16,36.0,721.0,0x0b0909,0x160e0e,1.0)
+        for j in 0..7u64 {
+            let d=68.0+j.to_f64()*52.0
+            blade_band(r,0.125,0.154,d,d+34.0,0xa8211c,0xff5542,0.75+lit*0.25)
+        }
+        blade_band(r,0.0,1.0,0.0,5.0,0xffde8e,0x97502c,1.0)
+        blade_band(r,0.0,1.0,5.0,11.0,0x684129,0x322627,1.0)
+        blade_band(r,0.0,1.0,11.0,14.0,0xf33527,0xb3210b,1.0)
+        for i in 0..4u64 {
+            let d=155.0+i.to_f64()*134.0
+            let px=r+0.573576436*d
+            let py=0.819152044*d
+            push(px*0.956-py*0.165,py*0.956+px*0.165,0.0)
+            annulus(0.0,8.5,0.0,360.0,0x07080b,1.0)
+            annulus(1.0,5.5,0.0,360.0,0x927255,lit)
+            annulus(6.0,1.0,30.0,174.0,0xffce88,0.65)
+            panel(-4.0,-1.0,8.0,2.0,0x111112,1.0)
+            pop()
+        }
+        Native.blend(0x0302,1)
+        halo(0.93*r+4.2,0.255*r+5.4,0.49*r+14.0,0.39*r+8.0,0xec4414,lit*0.3)
+        Native.blend(0x0302,0x0303)
+        rz(30.0)
+    }
+    pop()
+}
+
+// The metal reflection stays locked to each type face while it rotates.
+fn title_vertex()->str {
+    let g=Shader{}
+    let rise=interface_var(mut g,"varying","float","rise")
+    let color=interface_var(mut g,"varying","vec4","tint")
+    shader_fn(mut g,"void","main",[])
+    assign(mut g,rise,component(symbol("gl_Vertex"),"y"))
+    assign(mut g,color,symbol("gl_Color"))
+    assign(mut g,symbol("gl_Position"),times(symbol("gl_ModelViewProjectionMatrix"),symbol("gl_Vertex")))
+    close_scope(mut g)
+    g.text.clone()
+}
+fn title_fragment()->str {
+    let g=Shader{}
+    let rise=interface_var(mut g,"varying","float","rise")
+    let color=interface_var(mut g,"varying","vec4","tint")
+    shader_fn(mut g,"void","main",[])
+    let ridge=fx_smoothstep(lit(0.29),lit(0.34),rise)
+    let shadow=fx_mix(fx_vec3_3(lit(1.05),lit(0.96),lit(0.81)),
+        fx_vec3_3(lit(0.71),lit(0.48),lit(0.39)),fx_smoothstep(lit(0.0),lit(0.31),rise))
+    let sky=fx_mix(fx_vec3_3(lit(1.24),lit(1.25),lit(1.38)),
+        fx_vec3_3(lit(0.98),lit(0.85),lit(0.76)),fx_smoothstep(lit(0.34),lit(0.68),rise))
+    let line=times(fx_sin(times(rise,lit(294.0))),lit(0.02))
+    let rim=times(fx_smoothstep(lit(0.635),lit(0.69),rise),lit(0.37))
+    let rgb=times(component(color,"rgb"),plus(fx_mix(shadow,sky,ridge),plus(line,rim)))
+    assign(mut g,symbol("gl_FragColor"),fx_vec4_2(rgb,component(color,"a")))
+    close_scope(mut g)
+    g.text.clone()
+}

@@ -1,0 +1,116 @@
+namespace machine
+
+@derive(Copy)
+struct Camera {
+    x:f64=0.0, y:f64=1.81, z:f64=6.80, pitch:f64=5.3, yaw:f64=0.0, lens:f64=0.491
+}
+
+@derive(Copy)
+struct Motion { angle:f64=0.0, arm:f64=0.0, selected:u64=1, lift:f64=0.0, travel:f64=1.0 }
+fn bookmark(n:u64,selected:u64) -> Camera {
+    if n==4 {return Camera{x: -2.13,y:1.64,z:2.81,pitch:1.85,yaw: -8.7,lens:0.434}}
+    if n==0 {return Camera{x:-6.8,y:2.42,z:-6.77,pitch:1.4,yaw:14.0,lens:0.637}}
+    if n==3 {return Camera{x:0.0,y:7.87,z:-4.24,pitch:0.0,yaw:180.0,lens:0.557}}
+    if n==2 {return Camera{x:bit_x(selected)-0.56,y:1.061,z:3.34,pitch:19.2,yaw:15.5,lens:0.414}}
+    Camera{}
+}
+// Dust in the drive bays. Transform the centres to eye space before billboarding
+// so that the flakes keep their world position throughout a camera move.
+fn air_dust(cam:Camera,angle:f64,aspect:f64) needs {Native} {
+    let cy=cos(cam.yaw*RAD);let sy=sin(cam.yaw*RAD)
+    let cp=cos(cam.pitch*RAD);let sp=sin(cam.pitch*RAD)
+    let spread=cam.lens*clamp(1.63/aspect,1.0,3.0)
+    Native.push();Native.identity()
+    Native.enable(0x0be2);Native.blend(0x0302,1)
+    Native.begin(4)
+    for i in 0..660u64 {
+        let seed=(i*17431+9679)%65521
+        let dz= -3.1-(seed%991).to_f64()*0.051-cam.z
+        if abs(dz)>39.0 {continue}
+        let t=angle*RAD*(0.1+(seed%6).to_f64()*0.1)+seed.to_f64()
+        let x=(seed*983%997).to_f64()*0.022-10.96+0.28*sin(t)
+        let y=(seed*101%1009).to_f64()*0.018-5.8+0.37*cos(t)
+        let dx=x-cam.x
+        let dy=y-cam.y
+        let along=cy*dz-sy*dx
+        let a=cy*dx+sy*dz
+        let b=cp*dy-sp*along
+        let z=cp*along+sp*dy
+        if z> -2.0 || z< -38.0 || abs(a)> -z*spread*aspect || abs(b)> -z*spread {continue}
+        let band=1.0-smooth(abs(x+0.51*y-6.1)*0.23)
+        let alpha=(0.31+0.47*band)*smooth((-z-2.0)/5.0)*smooth((38.0+z)/14.0)
+        let r=0.013+(seed%11).to_f64()*0.0021-z*0.00112
+        Native.tint(1.0,0.82+0.09*band,0.59+0.41*band,alpha)
+        v(a,b,z);Native.tint(1.0,0.9,0.75,0.0);v(a-r,b,z);v(a,b-r,z)
+        Native.tint(1.0,0.82+0.09*band,0.59+0.41*band,alpha)
+        v(a,b,z);Native.tint(1.0,0.9,0.75,0.0);v(a,b-r,z);v(a+r,b,z)
+        Native.tint(1.0,0.82+0.09*band,0.59+0.41*band,alpha)
+        v(a,b,z);Native.tint(1.0,0.9,0.75,0.0);v(a+r,b,z);v(a,b+r,z)
+        Native.tint(1.0,0.82+0.09*band,0.59+0.41*band,alpha)
+        v(a,b,z);Native.tint(1.0,0.9,0.75,0.0);v(a,b+r,z);v(a-r,b,z)
+    }
+    end();pop()
+    rail_light(cam)
+    Native.disable(0x0be2)
+}
+// Soft halos and a thin horizontal streak on the bridge lamps. Each pass
+// faces the eye and is depth-tested against the bridge and monitor geometry.
+fn rail_light(cam:Camera) needs {Native} {
+    for s in [-1.0f64,1.0] {
+        for z in [1.4f64,-6.76] {
+            let dx=4.23*s-cam.x
+            let dz=z-cam.z
+            let fade=smooth((dx*dx+dz*dz-0.8)*0.37)
+            if fade==0.0 {continue}
+            push(4.23*s,0.48,z)
+            ry(-cam.yaw);rx(-cam.pitch)
+            for i in 0..3u64 {
+                let w=if i==0 {0.69} else if i==1 {0.305} else {0.89}
+                let h=if i==2 {0.025} else {w}
+                let depth=0.217+0.004*i.to_f64()
+                let intensity=if i==0 {0.19} else if i==1 {0.43} else {0.23}
+                Native.begin(6)
+                Native.tint(1.0,0.68,0.29,intensity*fade)
+                v(0.0,0.0,depth)
+                Native.tint(1.0,0.29,0.11,0.0)
+                for j in 0..=20u64 {
+                    let a=j.to_f64()*18.0*RAD
+                    v(w*cos(a),h*sin(a),depth)
+                }
+                end()
+            }
+            pop()
+        }
+    }
+}
+fn draw(mut gpu:GPU,w:i32,h:i32,c:Cpu,cam:Camera,m:Motion,rv:Computer,game:u64) needs {Native} {
+    let angle=m.angle
+    Native.viewport(0,0,w,h)
+    Native.color(0.16f32,0.17f32,0.20f32,1.0f32)
+    Native.clear(0x4100)
+    Native.enable(0x0b71)
+    Native.disable(0x0be2)
+    Native.apply(gpu.use_id,gpu.world)
+    Native.uniform(gpu.uniform,gpu.clock,(0.5+sin(angle*0.14)*0.5).to_f32(),(angle*0.025).to_f32(),c.a.to_f32(),(cam.yaw*RAD).to_f32())
+    Native.uniform(gpu.uniform,gpu.eye,cam.x.to_f32(),cam.y.to_f32(),cam.z.to_f32(),(cam.pitch*RAD).to_f32())
+    Native.matrix(0x1701)
+    Native.identity()
+    let aspect=w.to_f64()/h.to_f64()
+    let dy=0.045*cam.lens*clamp(1.63/aspect,1.0,3.0)
+    Native.lens(-dy*aspect,dy*aspect,-dy,dy,0.045,300.0)
+    Native.matrix(0x1700)
+    Native.identity()
+    rx(cam.pitch);ry(cam.yaw);Native.shift(-cam.x,-cam.y,-cam.z)
+    fixed_scene(mut gpu,w,h,cam)
+    console(c,angle,m.travel,m.arm,m.selected,m.lift)
+    marquee(c)
+    if cam.z> -3.2 || cos(cam.yaw*RAD)<0.92 {monitor(mut gpu,c,rv,game)}
+    if cos(cam.yaw*RAD)<0.93 || abs(cam.pitch)>41.0 || cam.z>0.0 && cam.lens*aspect>1.45 {memory_wall(c,game>=7)}
+    moving_drive(angle,cam)
+    // Dust must be occulted by metal and glass, but never cast contact shadows.
+    capture_layer(mut gpu,w,h,1)
+    Native.apply(gpu.use_id,0)
+    air_dust(cam,angle,aspect)
+    gpu.lens_mode=(1.0-smooth(abs(cam.x+2.13)*0.51+abs(cam.z-2.81)*0.51+abs(cam.yaw+8.7)*0.043)).to_f32()
+    post_fx(mut gpu,w,h,m.lift)
+}

@@ -1,0 +1,142 @@
+namespace machine
+@derive(Copy)
+struct GPU {
+    title_id:u32, world:u32, crt:u32,tube:i32, post:u32, restore:u32, prev:Camera=Camera{}, cached:bool=false, cw:i32=0,ch:i32=0, use_id:u64, active:u64, uniform:u64, mip:u64,
+    lens_mode:f32=0.0f32, eye:i32, film:i32, clock:i32, old_w:i32=0, old_h:i32=0
+}
+
+fn program(vs:str,fs:str) -> u32 needs { Native, std.sys.Stdio, std.mem.Arena } fails { std.sys.IoError } {
+    let id=Native.create(Native.proc(c"glCreateProgram"))
+    for i in 0..2u64 {
+        let shader=Native.shader(Native.proc(c"glCreateShader"),if i==0 {0x8b31} else {0x8b30})
+        let text=if i==0 { vs.clone() } else { fs.clone() }
+        let code=std.ffi.CStr.from_str(text) catch { std.Malformed => c"" }
+        let addr=[code.as_ptr()]
+        Native.setsrc(Native.proc(c"glShaderSource"),shader,1,addr,0)
+        Native.apply(Native.proc(c"glCompileShader"),shader)
+        let result=[0i32; 1]
+        Native.query(Native.proc(c"glGetShaderiv"),shader,0x8b81,mut result)
+        if result[0]==0 {
+            let msg=[0u8; 2048]
+            Native.log(Native.proc(c"glGetShaderInfoLog"),shader,2048,0,mut msg)
+            std.sys.Stdio.write_out(msg)?
+            return 0
+        }
+        Native.attach(Native.proc(c"glAttachShader"),id,shader)
+        Native.apply(Native.proc(c"glDeleteShader"),shader)
+    }
+    Native.apply(Native.proc(c"glLinkProgram"),id)
+    let ok=[0i32; 1]
+    Native.query(Native.proc(c"glGetProgramiv"),id,0x8b82,mut ok)
+    if ok[0]==0 { return 0 }
+    id
+}
+
+fn init_gl(dc:u64) -> GPU needs { Native, std.sys.Stdio, std.mem.Arena } fails { std.sys.IoError } {
+    let world=program(vertex(),fragment())?
+    let crt=program(crt_vert(),crt_frag())?
+    let post=program(post_vertex(),post_fragment())?
+    let restore=program(post_vertex(),restore_shader())?
+    let use_id=Native.proc(c"glUseProgram")
+    let loc=Native.proc(c"glGetUniformLocation")
+    let uniform=Native.proc(c"glUniform4f")
+    let active=Native.proc(c"glActiveTexture")
+    if restore!=0 {
+        Native.apply(use_id,restore)
+        Native.one(Native.proc(c"glUniform1i"),Native.loc(loc,restore,c"color0"),0)
+        Native.one(Native.proc(c"glUniform1i"),Native.loc(loc,restore,c"depth0"),1)
+    }
+    Native.apply(use_id,crt)
+    Native.one(Native.proc(c"glUniform1i"),Native.loc(loc,crt,c"wadPalette"),1)
+    Native.apply(use_id,post)
+    Native.one(Native.proc(c"glUniform1i"),Native.loc(loc,post,c"scene"),0)
+    Native.one(Native.proc(c"glUniform1i"),Native.loc(loc,post,c"depthMap"),1)
+    Native.apply(use_id,0)
+    let a=font(dc,c"Bahnschrift",600,100)
+    let b=font(dc,c"Consolas",600,300)
+    let e=Native.error()
+    if a==0 || b==0 || e!=0 {std.sys.Stdio.write_out("Font setup $a $b | GL $e\n")?}
+    let swap=Native.proc(c"wglSwapIntervalEXT")
+    if swap!=0 {let _=Native.interval(swap,1)}
+    GPU { title_id:program(title_vertex(),title_fragment())?, world, crt,tube:Native.loc(loc,crt,c"tube"), post, restore, use_id, active, uniform, mip:Native.proc(c"glGenerateMipmap"), eye:Native.loc(loc,world,c"eye"), film:Native.loc(loc,post,c"film"),clock:Native.loc(loc,world,c"clockData") }
+}
+fn capture_layer(mut gpu:GPU,w:i32,h:i32,i:u32) needs {Native} {
+    Native.apply(gpu.active,0x84c0+i)
+    Native.bind(0x0de1,i+1)
+    if gpu.old_w!=w || gpu.old_h!=h {
+        Native.param(0x0de1,0x2800,9729)
+        Native.param(0x0de1,0x2801,if i==0 && gpu.mip>3 {9987} else {9729})
+        Native.param(0x0de1,0x2802,33071)
+        Native.param(0x0de1,0x2803,33071)
+        Native.copy_tex(0x0de1,0,if i==0 {0x8058} else {0x81a6},0,0,w,h,0)
+    } else {
+        Native.update_tex(0x0de1,0,0,0,0,0,w,h)
+    }
+}
+fn post_fx(mut gpu:GPU,w:i32,h:i32,amount:f64) needs {Native} {
+    Native.disable(0x0b71)
+    capture_layer(mut gpu,w,h,0)
+    gpu.old_w=w
+    gpu.old_h=h
+    Native.apply(gpu.active,0x84c0)
+    // The color pyramid feeds both lens diffusion and focus. Keep depth sharp.
+    if gpu.mip>3 {Native.apply(gpu.mip,0x0de1)}
+    Native.apply(gpu.use_id,gpu.post)
+    Native.uniform(gpu.uniform,gpu.film,1.0f32/w.to_f32(),1.0f32/h.to_f32(),amount.to_f32(),gpu.lens_mode)
+    Native.begin(7)
+    Native.v(-1.0,-1.0,0.0)
+    Native.v(1.0,-1.0,0.0)
+    Native.v(1.0,1.0,0.0)
+    Native.v(-1.0,1.0,0.0)
+    Native.end()
+    Native.apply(gpu.use_id,0)
+}
+
+fn post_vertex() -> str {
+    film_vertex()
+}
+fn post_fragment() -> str {
+    film_fragment()
+}
+fn vertex() -> str {
+    hall_vertex()
+}
+fn fragment() -> str {
+    hall_fragment()
+}
+// Reuse both RGBA and depth for a stationary camera. Dynamic geometry still
+// undergoes the normal depth test. A moving camera takes the direct path.
+fn fixed_scene(mut gpu:GPU,w:i32,h:i32,cam:Camera) needs {Native} {
+    let b=gpu.prev
+    let shift=abs(b.x-cam.x)+abs(b.y-cam.y)+abs(b.z-cam.z)+abs(b.yaw-cam.yaw)+abs(b.pitch-cam.pitch)+abs(b.lens-cam.lens)*100.0
+    let same=shift<0.00001 && gpu.old_w==w && gpu.old_h==h
+    if !same || !gpu.cached || gpu.restore==0 {
+        hall(cam)
+        gpu.prev=cam
+        gpu.cached=false
+        if !same || gpu.restore==0 {return}
+    }
+    for i in 0..2u64 {
+        Native.apply(gpu.active,0x84c0+i.to_u32())
+        Native.bind(0x0de1,3+i.to_u32())
+        if !gpu.cached {
+            if gpu.cw!=w || gpu.ch!=h {
+                Native.param(0x0de1,0x2800,9728)
+                Native.param(0x0de1,0x2801,9728)
+                Native.param(0x0de1,0x2802,33071)
+                Native.param(0x0de1,0x2803,33071)
+                Native.copy_tex(0x0de1,0,if i==0 {0x8058} else {0x81a6},0,0,w,h,0)
+            } else {Native.update_tex(0x0de1,0,0,0,0,0,w,h)}
+        }
+    }
+    Native.apply(gpu.active,0x84c0)
+    if gpu.cached {
+        Native.depth(0x0207)
+        Native.apply(gpu.use_id,gpu.restore)
+        begin();v(-1.0,-1.0,0.0);v(1.0,-1.0,0.0);v(1.0,1.0,0.0);v(-1.0,1.0,0.0);end()
+        Native.apply(gpu.use_id,gpu.world)
+        Native.depth(0x0201)
+    }
+    gpu.cached=true
+    gpu.cw=w;gpu.ch=h
+}

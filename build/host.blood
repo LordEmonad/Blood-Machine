@@ -1,0 +1,59 @@
+namespace forge
+
+fn copy_output(file:str,dest:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let data=std.sys.Fs.read(file)?
+    std.sys.Fs.write_atomic(dest,data)?
+}
+fn native(dir:str,compiler:str,folder:str,entry:str,output:str)
+    needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,BuildError} {
+    say("Building $entry for Windows")?
+    std.sys.Fs.create_dir(dir)?
+    sources(folder,dir)?
+    if entry=="machine.main" {copy_output("$dir/../rom.blood","$dir/rom.blood")?}
+    let _=execute(dir,compiler,["check","--all-errors"])?
+    if entry=="machine.main" {let _=execute(dir,compiler,["test"])?}
+    let _=execute(dir,compiler,["build",entry.clone(),"--release","-o",output.clone()])?
+}
+fn verify(dir:str,episode:bool) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,BuildError} {
+    // Keep test saves and device data separate from the player's working copy.
+    let exe="$dir/host/BloodMachine.exe"
+    std.sys.Fs.create_dir("$dir/.work")?
+    std.sys.Fs.create_dir("$dir/doom")?
+    std.sys.Fs.create_dir("$dir/assets")?
+    copy_output("../assets/press.pcm","$dir/assets/press.pcm")?
+    copy_output("$dir/emo.bmtex","$dir/assets/emo.bmtex")?
+    copy_output("../doom/Range.bmwad","$dir/doom/Range.bmwad")?
+    copy_output("$dir/blooddoom/guest.bin","$dir/doom/DOOM.rv32")?
+    for n in 67..69u64 {
+        let result=execute(dir,exe,["--window-test"])?
+        require_ok(result.contains("Window saved $n"),"Input or save check failed")?
+    }
+    let desk=execute(dir,exe,["--workshop-test"])?
+    require_ok(desk.contains("Workshop true / edit true / shell true / arcade true / GL 0"),"Workshop check failed")?
+    let mixer=execute(dir,exe,["--sound-test"])?
+    require_ok(mixer.contains("Mixer passed"),"Mixer check failed")?
+    let intro=execute(dir,exe,["--intro-test"])?
+    require_ok(intro.contains("Opening mark and type true / GL 0"),"Opening sequence failed")?
+    let hall=execute(dir,exe,["--proof"])?
+    require_ok(hall.contains("Controls true") && hall.contains("Screen true") &&
+        hall.contains("GL error 0") && hall.split(" / fault 0 / GL 0").len()==4,
+        "Control, display or OpenGL check failed")?
+    let range=execute(dir,exe,["--fixture"])?
+    require_ok(range.contains("DOOM proof passed") && range.contains("Range restarted true"),
+        "DOOM test range failed")?
+    if episode {
+        require_ok(std.sys.Fs.exists("../DOOM1.WAD")?,"Place DOOM1.WAD v1.9 at the project root")?
+        copy_output("../DOOM1.WAD","$dir/DOOM1.WAD")?
+        let game=execute(dir,exe,["--doom-test"])?
+        require_ok(game.contains("DOOM proof passed"),"DOOM gameplay check failed")?
+        let replay=execute(dir,exe,["--episode-test"])?
+        require_ok(replay.contains("Episode replay 9 / 9 maps matched"),"Episode check failed")?
+    }
+    if !std.sys.Fs.exists("../.work")? {std.sys.Fs.create_dir("../.work")?}
+    let files=std.sys.Fs.list("$dir/.work")?
+    for file in files {
+        if file.name.ends_with(".tga") {
+            copy_output("$dir/.work/${file.name}","../.work/${file.name}")?
+        }
+    }
+}

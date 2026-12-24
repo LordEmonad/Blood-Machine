@@ -1,0 +1,836 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / hu_lib
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_HUlib_clearTextLine(arg_t:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_len=(arg_t+100u32)
+    write32(v_len,0u32)
+    let v_l=(arg_t+16u32)
+    write8(v_l,0u32)
+    let v_needsupdate=(arg_t+104u32)
+    write32(v_needsupdate,1u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_initTextLine(arg_t:u32,arg_x:u32,arg_y:u32,arg_f:u32,arg_sc:u32)->u32 needs {Bus,std.Unsafe} {
+    write32(arg_t,arg_x)
+    let v_y2=(arg_t+4u32)
+    write32(v_y2,arg_y)
+    let v_f3=(arg_t+8u32)
+    write32(v_f3,arg_f)
+    let v_sc4=(arg_t+12u32)
+    write32(v_sc4,arg_sc)
+    let _=d_HUlib_clearTextLine(arg_t)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_addCharToTextLine(arg_t:u32,arg_ch:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_len=0u32
+    let v3=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_len=(arg_t+100u32)
+                v3=read32(v_len)
+                let v_cmp=flag(v3==80u32)
+                if v_cmp!=0 {
+                    let next_v_retval_0=0u32
+                    v_retval_0=next_v_retval_0
+                    section=2
+                    continue
+                } else {
+                    let v_l=(arg_t+16u32)
+                    let v_inc=(v3+1u32)
+                    write32(v_len,v_inc)
+                    let v_arrayidx=(v_l+v3)
+                    write8(v_arrayidx,arg_ch)
+                    let v11=read32(v_len)
+                    let v_arrayidx4=(v_l+v11)
+                    write8(v_arrayidx4,0u32)
+                    let v_needsupdate=(arg_t+104u32)
+                    write32(v_needsupdate,4u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_delCharFromTextLine(arg_t:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_len=0u32
+    let v2=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_len=(arg_t+100u32)
+                v2=read32(v_len)
+                let v_tobool_not=flag(v2==0u32)
+                if v_tobool_not!=0 {
+                    let next_v_retval_0=0u32
+                    v_retval_0=next_v_retval_0
+                    section=2
+                    continue
+                } else {
+                    let v_l=(arg_t+16u32)
+                    let v_dec=(v2+0xffffffffu32)
+                    write32(v_len,v_dec)
+                    let v_arrayidx=(v_l+v_dec)
+                    write8(v_arrayidx,0u32)
+                    let v_needsupdate=(arg_t+104u32)
+                    write32(v_needsupdate,4u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_drawTextLine(arg_l:u32,arg_drawcursor:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_f=0u32
+    let v_len=0u32
+    let v_l2=0u32
+    let v_sc=0u32
+    let v_y=0u32
+    let v_x_0=0u32
+    let v_i_0=0u32
+    let v_conv4=0u32
+    let v21=0u32
+    let v29=0u32
+    let v_add=0u32
+    let v_x_1=0u32
+    let v_x_2=0u32
+    let v51=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v2=read32(arg_l)
+                v_f=(arg_l+8u32)
+                v_len=(arg_l+100u32)
+                v_l2=(arg_l+16u32)
+                v_sc=(arg_l+12u32)
+                v_y=(arg_l+4u32)
+                let next_v_x_0=v2
+                let next_v_i_0=0u32
+                v_x_0=next_v_x_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v11=read32(v_len)
+                let v_cmp=flag((v_i_0).to_i32()<(v11).to_i32())
+                if v_cmp!=0 {
+                    let v_arrayidx=(v_l2+v_i_0)
+                    let v15=read8(v_arrayidx)
+                    let v_conv=v15
+                    let v_call=d_toupper(v_conv)
+                    v_conv4=(v_call&255u32)
+                    let v_cmp5_not=flag(v_conv4==32u32)
+                    if v_cmp5_not!=0 {
+                        section=6
+                        continue
+                    } else {
+                        v21=read32(v_sc)
+                        let v_cmp8=flag((v_conv4).to_i32()>=(v21).to_i32())
+                        let v_cmp12=flag(v_conv4<96u32)
+                        let v_or_cond=if v_cmp8!=0 {v_cmp12}else{0u32}
+                        if v_or_cond!=0 {
+                            let v26=read32(v_f)
+                            let v_sub=(v_conv4-v21)
+                            let v_arrayidx16=(v26+v_sub*4u32)
+                            v29=read32(v_arrayidx16)
+                            let v30=read16(v29)
+                            let v_conv17=(v30).to_i16().to_i32().to_u32()
+                            v_add=(v_x_0+v_conv17)
+                            let v_cmp18=flag((v_add).to_i32()>(320u32).to_i32())
+                            if v_cmp18!=0 {
+                                let next_v_x_2=v_x_0
+                                v_x_2=next_v_x_2
+                                section=8
+                                continue
+                            } else {
+                                let v35=read32(v_y)
+                                let _=d_V_DrawPatchDirect(v_x_0,v35,0u32,v29)
+                                let next_v_x_1=v_add
+                                v_x_1=next_v_x_1
+                                section=7
+                                continue
+                            }
+                        } else {
+                            section=6
+                            continue
+                        }
+                    }
+                } else {
+                    let next_v_x_2=v_x_0
+                    v_x_2=next_v_x_2
+                    section=8
+                    continue
+                }
+            }
+            6=>{
+                let v_add27=(v_x_0+4u32)
+                let v_cmp28=flag((v_add27).to_i32()>(319u32).to_i32())
+                if v_cmp28!=0 {
+                    let next_v_x_2=v_add27
+                    v_x_2=next_v_x_2
+                    section=8
+                    continue
+                } else {
+                    let next_v_x_1=v_add27
+                    v_x_1=next_v_x_1
+                    section=7
+                    continue
+                }
+            }
+            7=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_x_0=v_x_1
+                let next_v_i_0=v_inc
+                v_x_0=next_v_x_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            8=>{
+                let v_tobool_not=flag(arg_drawcursor==0u32)
+                if v_tobool_not!=0 {
+                    section=11
+                    continue
+                } else {
+                    let v47=read32(v_f)
+                    let v48=read32(v_sc)
+                    let v_sub36=(95u32-v48)
+                    let v_arrayidx37=(v47+v_sub36*4u32)
+                    v51=read32(v_arrayidx37)
+                    let v52=read16(v51)
+                    let v_conv39=(v52).to_i16().to_i32().to_u32()
+                    let v_add40=(v_x_2+v_conv39)
+                    let v_cmp41=flag((v_add40).to_i32()<(321u32).to_i32())
+                    if v_cmp41!=0 {
+                        let v57=read32(v_y)
+                        let _=d_V_DrawPatchDirect(v_x_2,v57,0u32,v51)
+                        section=11
+                        continue
+                    } else {
+                        section=11
+                        continue
+                    }
+                }
+            }
+            11=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_eraseTextLine(arg_l:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_add=0u32
+    let v_y4=0u32
+    let v22=0u32
+    let v_y_0=0u32
+    let v_yoffset_0=0u32
+    let v28=0u32
+    let v_needsupdate18=0u32
+    let v50=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v1=read32(g_automapactive)
+                let v_tobool=flag(v1==0u32)
+                let v3=read32(g_viewwindowx)
+                let v_tobool1=flag(v3!=0u32)
+                let v_or_cond=if v_tobool!=0 {v_tobool1}else{0u32}
+                if v_or_cond!=0 {
+                    let v_needsupdate=(arg_l+104u32)
+                    let v8=read32(v_needsupdate)
+                    let v_tobool3_not=flag(v8==0u32)
+                    if v_tobool3_not!=0 {
+                        section=9
+                        continue
+                    } else {
+                        let v_f=(arg_l+8u32)
+                        let v12=read32(v_f)
+                        let v13=read32(v12)
+                        let v_height=(v13+2u32)
+                        let v15=read16(v_height)
+                        let v_conv=(v15).to_i16().to_i32().to_u32()
+                        v_add=(v_conv+1u32)
+                        v_y4=(arg_l+4u32)
+                        let v19=read32(v_y4)
+                        let v_mul=(v19*320u32)
+                        let next_v22=v19
+                        let next_v_y_0=v19
+                        let next_v_yoffset_0=v_mul
+                        v22=next_v22
+                        v_y_0=next_v_y_0
+                        v_yoffset_0=next_v_yoffset_0
+                        section=3
+                        continue
+                    }
+                } else {
+                    section=9
+                    continue
+                }
+            }
+            3=>{
+                let v_add6=(v_add+v22)
+                let v_cmp=flag((v_y_0).to_i32()<(v_add6).to_i32())
+                if v_cmp!=0 {
+                    v28=read32(g_viewwindowy)
+                    let v_cmp8=flag((v_y_0).to_i32()<(v28).to_i32())
+                    if v_cmp8!=0 {
+                        section=6
+                        continue
+                    } else {
+                        let v31=read32(g_viewheight)
+                        let v_add10=(v31+v28)
+                        let v_cmp11_not=flag((v_y_0).to_i32()<(v_add10).to_i32())
+                        if v_cmp11_not!=0 {
+                            let v37=read32(g_viewwindowx)
+                            let _=d_R_VideoErase(v_yoffset_0,v37)
+                            let v39=read32(g_viewwindowx)
+                            let v_add14=(v39+v_yoffset_0)
+                            let v41=read32(g_viewwidth)
+                            let v_add15=(v_add14+v41)
+                            let _=d_R_VideoErase(v_add15,v39)
+                            section=8
+                            continue
+                        } else {
+                            section=6
+                            continue
+                        }
+                    }
+                } else {
+                    section=9
+                    continue
+                }
+            }
+            6=>{
+                let _=d_R_VideoErase(v_yoffset_0,320u32)
+                section=8
+                continue
+            }
+            8=>{
+                let v_inc=(v_y_0+1u32)
+                let v_add16=(v_yoffset_0+320u32)
+                let v__pre=read32(v_y4)
+                let next_v22=v__pre
+                let next_v_y_0=v_inc
+                let next_v_yoffset_0=v_add16
+                v22=next_v22
+                v_y_0=next_v_y_0
+                v_yoffset_0=next_v_yoffset_0
+                section=3
+                continue
+            }
+            9=>{
+                v_needsupdate18=(arg_l+104u32)
+                v50=read32(v_needsupdate18)
+                let v_tobool19_not=flag(v50==0u32)
+                if v_tobool19_not!=0 {
+                    section=11
+                    continue
+                } else {
+                    let v_dec=(v50+0xffffffffu32)
+                    write32(v_needsupdate18,v_dec)
+                    section=11
+                    continue
+                }
+            }
+            11=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_initSText(arg_s:u32,arg_x:u32,arg_y:u32,arg_h:u32,arg_font:u32,arg_startchar:u32,arg_on:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_smax=0u32
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_h1=(arg_s+432u32)
+                write32(v_h1,arg_h)
+                let v_on2=(arg_s+440u32)
+                write32(v_on2,arg_on)
+                let v_laston=(arg_s+444u32)
+                write32(v_laston,1u32)
+                let v_cl=(arg_s+436u32)
+                write32(v_cl,0u32)
+                v_smax=smax(arg_h,0u32)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return 0u32
+                } else {
+                    let v_arrayidx=(arg_s+v_i_0*108u32)
+                    let v21=read32(arg_font)
+                    let v_height=(v21+2u32)
+                    let v23=read16(v_height)
+                    let v24=((v23^65535u32)&65535u32)
+                    let v_add_neg=(v24).to_i16().to_i32().to_u32()
+                    let v_mul_neg=(v_i_0*v_add_neg)
+                    let v_sub=(v_mul_neg+arg_y)
+                    let _=d_HUlib_initTextLine(v_arrayidx,arg_x,v_sub,arg_font,arg_startchar)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    v_i_0=next_v_i_0
+                    section=1
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_addLineToSText(arg_s:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_smax=0u32
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_cl=(arg_s+436u32)
+                let v2=read32(v_cl)
+                let v_inc=(v2+1u32)
+                let v_h=(arg_s+432u32)
+                let v5=read32(v_h)
+                let v_cmp=flag(v_inc==v5)
+                let v_spec_store_select=if v_cmp!=0 {0u32}else{v_inc}
+                write32(v_cl,v_spec_store_select)
+                let v_arrayidx=(arg_s+v_spec_store_select*108u32)
+                let _=d_HUlib_clearTextLine(v_arrayidx)
+                let v11=read32(v_h)
+                v_smax=smax(v11,0u32)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    return 0u32
+                } else {
+                    let v_needsupdate=((arg_s+104u32)+v_i_0*108u32)
+                    write32(v_needsupdate,4u32)
+                    let v_inc7=(v_i_0+1u32)
+                    let next_v_i_0=v_inc7
+                    v_i_0=next_v_i_0
+                    section=1
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_addMessageToSText(arg_s:u32,arg_prefix:u32,arg_msg:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_cl=0u32
+    let v_prefix_addr_0=0u32
+    let v9=0u32
+    let v_cl6=0u32
+    let v_msg_addr_0=0u32
+    let v20=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let _=d_HUlib_addLineToSText(arg_s)
+                let v_tobool_not=flag(arg_prefix==0u32)
+                if v_tobool_not!=0 {
+                    section=4
+                    continue
+                } else {
+                    v_cl=(arg_s+436u32)
+                    let next_v_prefix_addr_0=arg_prefix
+                    v_prefix_addr_0=next_v_prefix_addr_0
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                v9=read8(v_prefix_addr_0)
+                let v_tobool1_not=flag(v9==0u32)
+                if v_tobool1_not!=0 {
+                    section=4
+                    continue
+                } else {
+                    let v12=read32(v_cl)
+                    let v_arrayidx=(arg_s+v12*108u32)
+                    let v_incdec_ptr=(v_prefix_addr_0+1u32)
+                    let _=d_HUlib_addCharToTextLine(v_arrayidx,v9)
+                    let next_v_prefix_addr_0=v_incdec_ptr
+                    v_prefix_addr_0=next_v_prefix_addr_0
+                    section=2
+                    continue
+                }
+            }
+            4=>{
+                v_cl6=(arg_s+436u32)
+                let next_v_msg_addr_0=arg_msg
+                v_msg_addr_0=next_v_msg_addr_0
+                section=5
+                continue
+            }
+            5=>{
+                v20=read8(v_msg_addr_0)
+                let v_tobool3_not=flag(v20==0u32)
+                if v_tobool3_not!=0 {
+                    return 0u32
+                } else {
+                    let v23=read32(v_cl6)
+                    let v_arrayidx7=(arg_s+v23*108u32)
+                    let v_incdec_ptr8=(v_msg_addr_0+1u32)
+                    let _=d_HUlib_addCharToTextLine(v_arrayidx7,v20)
+                    let next_v_msg_addr_0=v_incdec_ptr8
+                    v_msg_addr_0=next_v_msg_addr_0
+                    section=5
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_drawSText(arg_s:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_h=0u32
+    let v_cl=0u32
+    let v_i_0=0u32
+    let v10=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_on=(arg_s+440u32)
+                let v2=read32(v_on)
+                let v3=read32(v2)
+                let v_tobool_not=flag(v3==0u32)
+                if v_tobool_not!=0 {
+                    section=4
+                    continue
+                } else {
+                    v_h=(arg_s+432u32)
+                    v_cl=(arg_s+436u32)
+                    let next_v_i_0=0u32
+                    v_i_0=next_v_i_0
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                v10=read32(v_h)
+                let v_cmp=flag((v_i_0).to_i32()<(v10).to_i32())
+                if v_cmp!=0 {
+                    let v13=read32(v_cl)
+                    let v_sub=(v13-v_i_0)
+                    let v_cmp1=flag((v_sub).to_i32()<(0u32).to_i32())
+                    let v_add=if v_cmp1!=0 {v10}else{0u32}
+                    let v_spec_select=(v_add+v_sub)
+                    let v_arrayidx=(arg_s+v_spec_select*108u32)
+                    let _=d_HUlib_drawTextLine(v_arrayidx,0u32)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    v_i_0=next_v_i_0
+                    section=2
+                    continue
+                } else {
+                    section=4
+                    continue
+                }
+            }
+            4=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_eraseSText(arg_s:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_h=0u32
+    let v_laston=0u32
+    let v_on=0u32
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_h=(arg_s+432u32)
+                v_laston=(arg_s+444u32)
+                v_on=(arg_s+440u32)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v6=read32(v_h)
+                let v_cmp=flag((v_i_0).to_i32()<(v6).to_i32())
+                if v_cmp!=0 {
+                    let v9=read32(v_laston)
+                    let v_tobool_not=flag(v9==0u32)
+                    if v_tobool_not!=0 {
+                        section=5
+                        continue
+                    } else {
+                        let v12=read32(v_on)
+                        let v13=read32(v12)
+                        let v_tobool1_not=flag(v13==0u32)
+                        if v_tobool1_not!=0 {
+                            let v_needsupdate=((arg_s+104u32)+v_i_0*108u32)
+                            write32(v_needsupdate,4u32)
+                            section=5
+                            continue
+                        } else {
+                            section=5
+                            continue
+                        }
+                    }
+                } else {
+                    let v23=read32(v_on)
+                    let v24=read32(v23)
+                    write32(v_laston,v24)
+                    return 0u32
+                }
+            }
+            5=>{
+                let v_arrayidx3=(arg_s+v_i_0*108u32)
+                let _=d_HUlib_eraseTextLine(v_arrayidx3)
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_initIText(arg_it:u32,arg_x:u32,arg_y:u32,arg_font:u32,arg_startchar:u32,arg_on:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lm=(arg_it+108u32)
+    write32(v_lm,0u32)
+    let v_on1=(arg_it+112u32)
+    write32(v_on1,arg_on)
+    let v_laston=(arg_it+116u32)
+    write32(v_laston,1u32)
+    let _=d_HUlib_initTextLine(arg_it,arg_x,arg_y,arg_font,arg_startchar)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_delCharFromIText(arg_it:u32)->u32 needs {Bus,std.Unsafe} {
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_len=(arg_it+100u32)
+                let v2=read32(v_len)
+                let v_lm=(arg_it+108u32)
+                let v4=read32(v_lm)
+                let v_cmp_not=flag(v2==v4)
+                if v_cmp_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let _=d_HUlib_delCharFromTextLine(arg_it)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_resetIText(arg_it:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_lm=(arg_it+108u32)
+    write32(v_lm,0u32)
+    let _=d_HUlib_clearTextLine(arg_it)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_keyInIText(arg_it:u32,arg_ch:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v2=((arg_ch+224u32)&255u32)
+                let v_or_cond=flag(v2<64u32)
+                if v_or_cond!=0 {
+                    let _=d_HUlib_addCharToTextLine(arg_it,arg_ch)
+                    section=4
+                    continue
+                } else {
+                    match arg_ch {
+                        127=>{
+                            section=3
+                            continue
+                        }
+                        13=>{
+                            section=4
+                            continue
+                        }
+                        _=>{
+                            let next_v_retval_0=0u32
+                            v_retval_0=next_v_retval_0
+                            section=5
+                            continue
+                        }
+                    }
+                }
+            }
+            3=>{
+                let _=d_HUlib_delCharFromIText(arg_it)
+                section=4
+                continue
+            }
+            4=>{
+                let next_v_retval_0=1u32
+                v_retval_0=next_v_retval_0
+                section=5
+                continue
+            }
+            5=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_drawIText(arg_it:u32)->u32 needs {Bus,std.Unsafe} {
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_on=(arg_it+112u32)
+                let v2=read32(v_on)
+                let v3=read32(v2)
+                let v_tobool_not=flag(v3==0u32)
+                if v_tobool_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let _=d_HUlib_drawTextLine(arg_it,1u32)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HUlib_eraseIText(arg_it:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_laston=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_laston=(arg_it+116u32)
+                let v2=read32(v_laston)
+                let v_tobool_not=flag(v2==0u32)
+                if v_tobool_not!=0 {
+                    section=3
+                    continue
+                } else {
+                    let v_on=(arg_it+112u32)
+                    let v6=read32(v_on)
+                    let v7=read32(v6)
+                    let v_tobool1_not=flag(v7==0u32)
+                    if v_tobool1_not!=0 {
+                        let v_needsupdate=(arg_it+104u32)
+                        write32(v_needsupdate,4u32)
+                        section=3
+                        continue
+                    } else {
+                        section=3
+                        continue
+                    }
+                }
+            }
+            3=>{
+                let _=d_HUlib_eraseTextLine(arg_it)
+                let v_on3=(arg_it+112u32)
+                let v15=read32(v_on3)
+                let v16=read32(v15)
+                write32(v_laston,v16)
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

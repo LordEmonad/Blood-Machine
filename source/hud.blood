@@ -1,0 +1,526 @@
+namespace machine
+const WHITE:u32=0xf6eee1
+const DIM:u32=0xccc2b4
+const MUTED:u32=0xa1988f
+const COPPER:u32=0xf1bd79
+const SCARLET:u32=0xf15344
+const NOIR:u32=0x0e0e11
+const LINE:u32=0x594c41
+const DEEP:u32=0x242226
+const VERDIGRIS:u32=0x84efc7
+
+fn ink(col:u32,alpha:f64) needs {Native} {
+    Native.tint(((col>>16u32)&255).to_f64()/255.0,((col>>8u32)&255).to_f64()/255.0,(col&255).to_f64()/255.0,alpha)
+}
+fn panel(x:f64,y:f64,w:f64,h:f64,col:u32,a:f64) needs {Native} {
+    ink(col,a);begin();v(x,y,0.0);v(x+w,y,0.0);v(x+w,y+h,0.0);v(x,y+h,0.0);end()
+}
+fn fade(x:f64,y:f64,w:f64,h:f64,aa:f64,bb:f64) needs {Native} {
+    begin();ink(0x070709,aa);v(x,y,0.0);v(x+w,y,0.0);ink(0x070709,bb);v(x+w,y+h,0.0);v(x,y+h,0.0);end()
+}
+fn label(s:str,x:f64,y:f64,sz:f64,col:u32) needs {Native} {
+    push(x,y,0.0);ink(col,1.0);Native.scale(sz,-sz,sz)
+    for i in 0..s.len() {
+        let ch=s.byte(i)
+        if ch>=32 && ch<127 {inst(100+ch.to_u32())}
+    }
+    pop()
+}
+fn mono(s:str,x:f64,y:f64,sz:f64,col:u32) needs {Native} {
+    push(x,y,0.0);ink(col,1.0);Native.scale(sz,-sz,sz)
+    for i in 0..s.len() {
+        let ch=s.byte(i)
+        if ch>=32 && ch<127 {inst(300+ch.to_u32())}
+    }
+    pop()
+}
+fn dot(x:f64,y:f64,r:f64,col:u32) needs {Native} {
+    push(x,y,0.0);ink(col,1.0);Native.scale(r,r,0.01);inst(2);pop()
+}
+fn frame(x:f64,y:f64,w:f64,h:f64,fg:u32,bg:u32) needs {Native} {
+    panel(x,y,w,h,fg,1.0)
+    panel(x+1.2,y+1.2,w-2.4,h-2.4,bg,1.0)
+}
+// Edge lighting and registration marks on the console's metal faceplates.
+fn hud_bezel(x:f64,y:f64,w:f64,h:f64) needs {Native} {
+    panel(x+4.0,y+7.0,w,h,0x020204,0.5)
+    frame(x,y,w,h,LINE,NOIR)
+    panel(x+1.0,y+1.0,w-2.0,1.0,COPPER,0.52)
+    panel(x+2.0,y+2.0,w-4.0,40.0,0x6a4835,0.12)
+    fade(x+2.0,y+2.0,w-4.0,40.0,0.0,0.6)
+    for i in 0..2u64 {
+        let px=if i==0 {x+1.0}else{x+w-21.0}
+        panel(px,y+h-2.0,20.0,1.5,COPPER,0.8)
+    }
+}
+fn hud_key(x:f64,y:f64,w:f64,h:f64,on:bool,over:bool) needs {Native} {
+    let line=if over || on {COPPER}else{LINE}
+    let body=if on {if over {WHITE}else{COPPER}}else if over {0x3d3028}else{DEEP}
+    frame(x,y,w,h,line,body)
+    fade(x+1.0,y+1.0,w-2.0,h-2.0,0.0,if on {0.09}else{0.35})
+    panel(x+1.5,y+1.5,w-3.0,1.2,WHITE,if on {0.74}else{0.15})
+    panel(x+1.5,y+h-3.5,w-3.0,2.0,0x100905,if on {0.26}else{0.48})
+}
+fn hud_led(x:f64,y:f64,c:u32) needs {Native} {
+    dot(x,y,6.8,0x473a31);dot(x,y,5.3,0x0b090b)
+    halo(x,y,12.0,12.0,c,0.24)
+    dot(x,y,3.4,c);dot(x-0.8,y-0.9,1.3,WHITE)
+}
+fn cap(x:f64,y:f64,s:f64,c:u32) needs {Native} {
+    ink(c,1.0);Native.begin(4)
+    v(x-s,y-s*0.5,0.0);v(x+s,y-s*0.5,0.0);v(x,y+s*0.55,0.0);end()
+}
+fn hex(n:u64) -> str {
+    let chars="0123456789ABCDEF"
+    let out=""
+    out.push_byte(chars.byte((n/16)%16))
+    out.push_byte(chars.byte(n%16))
+    out
+}
+fn bin(n:u64) -> str {
+    let out=""
+    for i in 0..8u64 {out.push_byte(if bit(n,7-i){49}else{48})}
+    out
+}
+struct Pointer {x:f64,y:f64,id:u64=0}
+fn hot(mut p:Pointer,id:u64,x:f64,y:f64,w:f64,h:f64) -> bool {
+    let over=p.x>=x && p.y>=y && p.x<x+w && p.y<y+h
+    if over {p.id=id}
+    over
+}
+fn button(mut p:Pointer,id:u64,x:f64,y:f64,w:f64,h:f64,name:str,active:bool) needs {Native} {
+    let over=hot(mut p,id,x,y,w,h)
+    let fg=if active {NOIR} else if over {COPPER} else {WHITE}
+    hud_key(x,y,w,h,active,over)
+    mono(name,x+w*0.5-name.len().to_f64()*4.39,y+h*0.5+5.3,16.0,fg)
+}
+fn logo(x:f64,y:f64,angle:f64) needs {Native} {
+    push(x,y,0.0)
+    for i in 0..12u64 {
+        Native.push();rz(i.to_f64()*30.0+angle)
+        panel(-2.3,-17.55,4.6,5.25,SCARLET,1.0);pop()
+    }
+    dot(0.0,0.0,14.4,SCARLET)
+    dot(0.0,0.0,10.56,NOIR)
+    ink(SCARLET,1.0);Native.begin(4)
+    v(0.0,-8.4,0.0);v(-4.84,0.8,0.0);v(4.84,0.8,0.0);end()
+    dot(0.0,2.1,5.06,SCARLET);pop()
+}
+fn dock_shortcut(mut p:Pointer,x:f64,n:u64,id:u64,name:str) needs {Native} {
+    let over=hot(mut p,id,x,35.0,126.0,28.0)
+    frame(x+1.0,39.0,27.0,20.0,if over {WHITE}else{0x9b744b},if over {COPPER}else{0x2d221b})
+    mono("F$n",x+7.0,54.0,14.0,if over {NOIR}else{COPPER})
+    mono(name,x+36.0,54.5,15.0,if over {WHITE}else{DIM})
+}
+fn sound_button(s:State,mut p:Pointer,x:f64) needs {Native} {
+    let over=hot(mut p,1502,x,16.0,52.0,39.0)
+    hud_key(x,16.0,52.0,39.0,false,over)
+    let c=if s.muted {SCARLET}else{VERDIGRIS}
+    for i in 0..4u64 {
+        let h=if s.muted {3.0}else{11.0+6.0*sin(s.elapsed*7.0-i.to_f64()*1.7)}
+        panel(x+8.0+i.to_f64()*4.0,35.5-h*0.5,2.5,h,c,1.0)
+    }
+    if s.muted {push(x+15.0,35.5,0.0);rz(-50.0);panel(-10.0,-1.0,20.0,2.0,SCARLET,1.0);pop()}
+    mono("F7",x+28.0,40.5,15.0,if over {COPPER}else{WHITE})
+}
+fn bar_top(s:State,mut p:Pointer) needs {Native} {
+    let w=s.uw
+    panel(0.0,0.0,w,64.0,NOIR,0.89)
+    fade(0.0,64.0,w,48.0,0.61,0.0)
+    panel(0.0,64.0,w,1.0,LINE,0.8)
+    logo(45.0,33.0,s.pose.angle)
+    label("BLOOD MACHINE",78.0,30.0,23.0,WHITE)
+    mono(if s.cart>=7 {"RV32IM"} else {"BM-8"},267.0,28.0,15.0,COPPER)
+    dock_shortcut(mut p,77.0,4,1500,"WORKSHOP")
+    dock_shortcut(mut p,204.0,6,1501,"TERMINAL")
+    sound_button(s,mut p,w-417.0)
+    let mid=w*0.5
+    frame(mid-293.5,14.0,587.0,44.0,LINE,NOIR)
+    for j in 0..5u64 {
+        let x=mid-292.5+j.to_f64()*117.0
+        let over=hot(mut p,if j>=3 {15+j} else {10+j},x,15.0,117.0,42.0)
+        let chosen=s.view==j
+        panel(x,15.0,117.0,42.0,if chosen||over{0x2b2524}else{0x111113},0.95)
+        if j>0 {panel(x,18.0,1.0,36.0,LINE,0.85)}
+        if chosen {
+            panel(x+1.0,15.0,116.0,42.0,0xbb742e,0.18)
+            fade(x+1.0,15.0,116.0,40.0,0.32,0.0)
+            panel(x,55.0,117.0,2.0,COPPER,1.0)
+        }
+        let name=if j==0 {"HALL"} else if j==1 {"BRIDGE"} else if j==2 {"BIT"} else if j==3 {"RAM"} else {"SCREEN"}
+        let n=j+1
+        mono("0$n",x+14.0,41.0,15.0,if chosen {COPPER}else{MUTED})
+        label(name,x+44.0,42.0,16.0,if chosen||over {WHITE}else{DIM})
+    }
+    button(mut p,17,w-355.0,16.0,97.0,39.0,"TOUR",false)
+    button(mut p,6,w-248.0,16.0,121.0,39.0,"INSPECT",s.menu==3)
+    button(mut p,8,w-117.0,16.0,39.0,39.0,"H",false)
+    button(mut p,7,w-68.0,16.0,39.0,39.0,"?",s.menu==4)
+}
+fn field(x:f64,y:f64,title:str,val:str,col:u32) needs {Native} {
+    mono(title,x,y,13.0,DIM)
+    mono(val,x,y+30.0,22.0,col)
+}
+fn bar_bottom(s:State,mut p:Pointer) needs {Native} {
+    let y=s.uh-89.0
+    let w=s.uw
+    let c=s.cpu
+    fade(0.0,y-31.0,w,31.0,0.0,0.5)
+    panel(0.0,y,w,90.0,NOIR,0.974)
+    panel(0.0,y,w,1.0,LINE,1.0)
+    let speed=if s.cart>=7 {cart_hz(s.cart,s.rate)}else{hz(s.rate)}
+    let over=hot(mut p,4,23.0,y+11.0,187.0,67.0)
+    if over || s.menu==1 {panel(23.0,y+11.0,187.0,67.0,0x674122,0.28)}
+    panel(0.0,y,210.0,2.0,COPPER,if over || s.menu==1 {1.0}else{0.38})
+    mono("PROGRAM",32.0,y+31.0,14.0,if over {COPPER} else {DIM})
+    label(if s.cart==5 && s.lab.mounted {"BM-8 user program"}else if s.editing {"Edited ROM"}else if s.cart==12 && s.big.lab {"DOOM Lab"}else{program_name(s.cart)},32.0,y+61.0,if s.cart==5 && s.lab.mounted {17.0}else{23.0},if over {COPPER} else {WHITE})
+    cap(191.0,y+50.0,5.2,COPPER)
+    panel(217.0,y+21.0,1.3,47.0,LINE,1.0)
+    let hovered=hot(mut p,1,244.0,y+22.0,123.0,45.0)
+    hud_key(244.0,y+22.0,123.0,45.0,true,hovered)
+    if s.running {
+        panel(263.0,y+37.0,4.0,15.0,NOIR,1.0);panel(271.0,y+37.0,4.0,15.0,NOIR,1.0)
+        label("PAUSE",288.0,y+51.0,18.0,NOIR)
+    } else {
+        ink(NOIR,1.0);Native.begin(4)
+        v(263.0,y+36.0,0.0);v(263.0,y+53.0,0.0);v(276.0,y+44.0,0.0);end()
+        label(if c.stopped {"REPLAY"}else{"RUN"},290.0,y+51.0,18.0,NOIR)
+    }
+    button(mut p,2,377.0,y+22.0,83.0,45.0,"STEP",false)
+    button(mut p,3,470.0,y+22.0,87.0,45.0,"RESET",false)
+    button(mut p,5,567.0,y+22.0,108.0,45.0,"$speed Hz  ",false)
+    cap(655.0,y+45.0,4.5,DIM)
+    let dx=(w-712.0)/728.0
+    let x=711.0
+    let ticktxt=if c.stopped {"HALTED"} else if s.running {"RUNNING"} else {"PAUSED"}
+    for k in [0.0f64,114.0,275.0,444.0,550.0] {
+        panel(x-16.0+k*dx,y+23.0,1.0,42.0,LINE,0.6)
+    }
+    hud_led(x,y+26.0,if c.stopped{SCARLET}else if s.running {0x81dbab}else{COPPER})
+    mono(ticktxt,x+13.0,y+31.0,13.0,DIM)
+    mono("#${c.ticks}",x-4.0,y+61.0,if c.ticks>9999999999 {12.0}else if c.ticks>9999999 {14.0} else {19.0},WHITE)
+    if s.cart>=7 {
+        field(x+114.0*dx,y+31.0,"PROGRAM COUNTER",word_hex(s.big.pc),WHITE)
+        field(x+282.0*dx,y+31.0,if s.big.focus==33 {"BULLETS  /  ${c.a}"} else if s.big.focus==32 {"FRAME  /  LOW BYTE"} else {"X${s.big.focus}   /   LOW BYTE"},bin(c.a),COPPER)
+        if s.cart==12 && s.big.lab {
+            let hits=rd32(s.big.ram,SIGNAL+40)
+            field(x+442.0*dx,y+31.0,"TARGETS",if hits>=5 {"CLEAR"}else{"$hits / 5"},if hits>=5 {0x80edbf}else{WHITE})
+        } else {field(x+442.0*dx,y+31.0,"MEMORY","16 MB",WHITE)}
+        field(x+561.0*dx,y+31.0,"VIDEO  /  320x200",if s.big.fault==22 {"CLOSED"}else if s.big.fault!=0 {"TRAP ${s.big.fault}"}else{"#${s.big.frames}"},0x80edbf)
+        return
+    }
+    let op=mnemonic(c.rom[c.pc*2].to_u64())
+    let operand=hex(c.rom[c.pc*2+1].to_u64())
+    let pc=hex(c.pc)
+    field(x+116.0*dx,y+31.0,"PC $pc  /  NEXT","$op $operand",WHITE)
+    field(x+275.0*dx,y+31.0,"ACC  /  ${c.a}",bin(c.a),COPPER)
+    field(x+444.0*dx,y+31.0,"CARRY",if c.carry {"1"} else {"0"},WHITE)
+    if s.cart==1 {
+        field(x+550.0*dx,y+31.0,"PRODUCT  /  16-BIT","${result_word(c)}",if c.stopped{0x81dbab}else{WHITE})
+    } else {
+        field(x+557.0*dx,y+31.0,"OUTPUT  /  0D",bin(c.port),WHITE)
+    }
+}
+// A cartridge's little faceplate echoes its playfield using the CRT palette.
+fn cart_icon(index:u64,x:f64,y:f64,t:f64,col:u32) needs {Native} {
+    push(x,y,0.0)
+    frame(0.0,0.0,68.0,68.0,LINE,0x0a0c11)
+    for i in 0..7u64 {panel(3.0,6.0+i.to_f64()*9.0,62.0,1.0,col,0.08)}
+    if index==0 {
+        for j in 0..9u64 {
+            let v0=j.to_f64()*49.0+t*34.0
+            let y0=5.0+v0-(v0/54.0).to_u64().to_f64()*54.0
+            panel(6.0+(j*37%53).to_f64(),y0,1.5,3.0,WHITE,0.5)
+        }
+        push(34.0+6.0*sin(t*1.8),34.0,0.0)
+        panel(-2.0,10.0,4.0,8.0+4.0*sin(t*12.0),SCARLET,1.0)
+        panel(-1.0,-26.0,2.0,7.0,col,1.0)
+        for i in 0..5u64 {
+            let k=i.to_f64()
+            panel(-2.0-k*3.5,-11.0+k*4.0,4.0+7.0*k,4.0,col,1.0-k*0.11)
+        }
+        panel(-2.0,-8.0,4.0,16.0,WHITE,1.0)
+        pop()
+    }else if index==1 {
+        let chain=[20u64,21,22,23,24,17,10,9,8,7,6,13,14,15]
+        for j in 0..chain.len() {
+            let pos=chain[j]
+            panel(13.0+(pos%7).to_f64()*7.0,16.0+(pos/7).to_f64()*8.0,6.0,7.0,if j==13 {WHITE}else{col},0.3+0.053*j.to_f64())
+        }
+        panel(42.0,32.0,6.0,7.0,SCARLET,0.73+0.27*sin(t*7.0))
+    }else if index==2 {
+        mono("LDI",10.0,22.0,16.0,col)
+        mono("42",43.0,22.0,16.0,WHITE)
+        mono("OUT",10.0,39.0,16.0,col)
+        mono("23",43.0,39.0,16.0,WHITE)
+        mono("HLT",10.0,56.0,16.0,DIM)
+    }else{
+        mono(">",12.0,45.0,34.0,col)
+        panel(34.0,42.0,18.0,3.0,col,0.55+0.45*sin(t*6.0))
+    }
+    pop()
+}
+fn program_deck(s:State,mut p:Pointer,x:f64,y:f64) needs {Native} {
+    hud_bezel(x,y,304.0,590.0)
+    for j in 0..4u64 {
+        let base=y+48.0+j.to_f64()*120.0+if j>=2 {47.0}else{0.0}
+        let accent=match j {0=>0x94ceffu32,1=>VERDIGRIS,2=>COPPER,_=>VERDIGRIS}
+        let id=match j {0=>219u64,1=>220,2=>1500,_=>1501}
+        let over=hot(mut p,id,x+11.0,base,282.0,109.0)
+        let selected=(j==0 && s.cart==13) || (j==1 && s.cart==14)
+        if j%2==0 {
+            mono(if j==0 {"ARCADE   /   RV32"}else{"CREATE   /   BM-8"},x+19.0,base-17.0,16.0,COPPER)
+            panel(x+185.0,base-23.0,103.0,1.0,LINE,1.0)
+        }
+        frame(x+11.0,base,282.0,109.0,if over || selected {accent}else{LINE},if over {0x332925}else{0x1c1b1d})
+        fade(x+13.0,base+2.0,278.0,104.0,0.0,0.38)
+        panel(x+11.0,base,3.0,109.0,accent,if over || selected {1.0}else{0.53})
+        cart_icon(j,x+26.0,base+20.0,s.elapsed,accent)
+        label(match j {0=>"Nova",1=>"Coil",2=>"Workshop",_=>"Terminal"},x+109.0,base+35.0,22.0,if over || selected {accent}else{WHITE})
+        if selected {hud_led(x+271.0,base+27.0,accent)}
+        let line1=match j {0=>"Evade the swarm",1=>"Collect the sparks",2=>"Write a program",_=>"Run commands"}
+        let line2=match j {0=>"MOVE  /  F FIRE",1=>"ARROWS TO STEER",2=>"F4   /   EDITOR",_=>"F6   /   SHELL"}
+        label(line1,x+109.0,base+61.0,16.0,DIM)
+        mono(line2,x+109.0,base+87.0,15.0,accent)
+    }
+}
+fn menus(s:State,mut p:Pointer) needs {Native} {
+    let prog=s.menu==1
+    let x=if prog {24.0}else{544.0}
+    let w=if prog {295.0}else{162.0}
+    let extra=if prog {308.0} else {0.0}
+    let y=s.uh-89.0-295.0-extra
+    p.id=9
+    if p.y>s.uh-89.0 && p.x>=221.0 {p.id=9}
+    hud_bezel(x,y,w,282.0+extra)
+    if prog {program_deck(s,mut p,x+w+9.0,y)}
+    for index in 0..13u64 {
+        if index==6 && !prog {break}
+        let j=if !prog {index} else if index==0 {12u64} else if index<6 {index+6} else if index<11 {index-6} else if index==11 {6u64} else {5u64}
+        let yy=y+9.0+index.to_f64()*44.0
+        let chosen=if prog {s.cart==j && !(j==5 && s.lab.mounted)}else{s.rate==j}
+        let over=hot(mut p,if prog {if j>=10 {206+j}else{200+j}}else{210+j},x+6.0,yy,w-12.0,44.0)
+        if over||chosen {panel(x+6.0,yy,w-12.0,44.0,if over {0x38312d}else{DEEP},1.0)}
+        if chosen || over {panel(x+6.0,yy+2.0,3.0,40.0,COPPER,1.0)}
+        if prog && (index==5 || index==11) {panel(x+17.0,yy+43.0,w-34.0,1.0,LINE,0.82)}
+        let title=if prog && j==12 && s.big.lab {"DOOM Test Range"}else if prog {program_name(j)} else if s.cart>=7 {"${cart_hz(s.cart,j)} Hz"} else {"${hz(j)} Hz"}
+        label(title,x+21.0,yy+29.0,19.0,if chosen {COPPER}else{WHITE})
+        if chosen {hud_led(x+w-24.0,yy+21.0,COPPER)}
+        if prog && j>=7 {mono(if j==12 {if s.big.wad.len()==0 {"NO WAD"}else{"F9"}}else if j==11 {"EXTERNAL"}else{"RV32"},x+184.0,yy+27.0,15.0,0x82ebc1)}
+        if prog && j==1 {mono("37 x 42",x+152.0,yy+27.0,15.0,DIM)}
+        if prog && j==6 {mono("RAM",x+164.0,yy+27.0,14.0,DIM)}
+        if prog && j==5 && !s.has_save {mono("EMPTY",x+164.0,yy+27.0,14.0,DIM)}
+    }
+}
+fn row_help(x:f64,y:f64,k:str,info:str) needs {Native} {
+    mono(k,x,y,16.0,COPPER);label(info,x+209.0,y,18.0,WHITE)
+}
+fn guide(s:State,mut p:Pointer) needs {Native} {
+    p.id=9
+    panel(0.0,0.0,s.uw,s.uh,NOIR,0.72)
+    let x=s.uw*0.5-378.0
+    let y=s.uh*0.5-297.0
+    hud_bezel(x,y,756.0,594.0)
+    if hot(mut p,0,x,y,756.0,594.0){}
+    button(mut p,9,x+686.0,y+25.0,41.0,38.0,"X",false)
+    mono("BLOOD MACHINE    /    OPERATOR GUIDE",x+42.0,y+52.0,15.0,COPPER)
+    label("Choose a program.",x+41.0,y+105.0,38.0,WHITE)
+    label("Select PROGRAM for games or press 5 to zoom into the monitor.",x+42.0,y+149.0,19.0,WHITE)
+    label("For the experiment, flip the rightmost drum, then RUN to get 1,512.",x+42.0,y+180.0,19.0,WHITE)
+    panel(x+42.0,y+208.0,672.0,1.0,LINE,1.0)
+    row_help(x+42.0,y+246.0,"1  2  3  4  5   T","Hall, bridge, bit, RAM, screen. T starts tour.")
+    row_help(x+42.0,y+282.0,"DRAG  /  SCROLL","Look around and zoom. Double-click to recenter.")
+    row_help(x+42.0,y+318.0,"WASD   Q / E","Fly in the hall. Hold Shift to move faster.")
+    row_help(x+42.0,y+354.0,"SPACE  ENTER  R","Run or pause, execute one clock, reset.")
+    row_help(x+42.0,y+390.0,"G    WASD    F","Vault Run, move in games, launch or retry.")
+    row_help(x+42.0,y+426.0,"TAB   H   ESC","Inspect CPU or RAM, hide controls, back.")
+    row_help(x+42.0,y+462.0,"F9   F    F2","DOOM, fire, bridge. Drums edit bullets.")
+    row_help(x+42.0,y+496.0,"F4   F6   F7","Workshop, terminal, mute or restore sound.")
+    mono("BLOOD 0.0.22    /    WIN64    /    OPENGL",x+42.0,y+545.0,14.0,MUTED)
+    button(mut p,40,x+479.0,y+507.0,233.0,52.0,"TRY THE EXPERIMENT",true)
+}
+fn editor(s:State,mut p:Pointer) needs {Native} {
+    let x=s.uw-574.0
+    let y=(s.uh-774.0)*0.5
+    if p.y<s.uh-89.0 {p.id=9}
+    let _=hot(mut p,0,x,y,554.0,676.0)
+    hud_bezel(x,y,554.0,676.0)
+    mono(if s.cart>=7 {"BM-32   /   MACHINE INSPECTOR"} else {"BM-8   /   MACHINE INSPECTOR"},x+24.0,y+34.0,15.0,COPPER)
+    button(mut p,9,x+493.0,y+14.0,38.0,34.0,"X",false)
+    button(mut p,20,x+24.0,y+60.0,146.0,38.0,if s.cart>=7 {"REGISTERS"}else{"PROGRAM ROM"},!s.memory)
+    button(mut p,21,x+177.0,y+60.0,146.0,38.0,"DATA RAM",s.memory)
+    if s.cart>=7 {
+        button(mut p,2,x+373.0,y+60.0,157.0,38.0,"STEP CPU",false)
+        if !s.memory {reg_view(s,mut p,x,y);return}
+    } else {button(mut p,29,x+373.0,y+60.0,157.0,38.0,if s.dirty{"SAVE ROM *"}else{"SAVE ROM"},false)}
+    if s.memory {
+        mono("256 BYTES      /      SELECT A CELL TO EDIT",x+26.0,y+130.0,14.0,DIM)
+        for j in 0..256u64 {
+            let xx=x+21.0+(j%16).to_f64()*32.0
+            let yy=y+148.0+(j/16).to_f64()*18.4
+            let over=hot(mut p,800+j,xx,yy,31.0,18.3)
+            let v=s.cpu.ram[j].to_u64()
+            if s.address==j || over {panel(xx,yy,31.0,18.3,if over {LINE}else{0x654134},1.0)}
+            mono(hex(v),xx+6.5,yy+14.8,16.0,if v==0 && j!=s.address {MUTED} else {WHITE})
+        }
+        if s.cart>=7 {
+            mono(word_hex((s.big.page+s.address).to_u32()),x+22.0,y+481.0,17.0,COPPER)
+            for j in 0..5u64 {
+                let name=match j {0=>"<",1=>">",2=>"I/O",3=>"VIDEO",_=>"CODE"}
+                button(mut p,32+j,x+122.0+j.to_f64()*83.0,y+457.0,76.0,34.0,name,false)
+            }
+        } else {mono("ADDRESS  ${hex(s.address)}",x+24.0,y+481.0,17.0,COPPER)}
+    } else {
+        let pc=hex(s.cpu.pc)
+        mono("ADR      OP        DATA       INSTRUCTION",x+26.0,y+136.0,14.0,DIM)
+        for i in 0..10u64{
+            let j=(s.cursor+253+i)%256
+            let yy=y+151.0+i.to_f64()*28.0
+            let over=hot(mut p,400+j,x+22.0,yy,509.0,28.0)
+            let op=s.cpu.rom[2*j].to_u64()
+            let d=s.cpu.rom[2*j+1].to_u64()
+            if i%2==0 {panel(x+22.0,yy,509.0,28.0,DEEP,0.59)}
+            if s.cursor==j || over {panel(x+22.0,yy,509.0,28.0,if over {0x42352f}else{0x352a21},1.0)}
+            if s.cpu.pc==j {panel(x+14.0,yy+4.0,3.0,20.0,SCARLET,1.0)}
+            let color=if j==s.cursor {COPPER} else {WHITE}
+            mono(hex(j),x+29.0,yy+20.0,17.0,color)
+            mono(mnemonic(op),x+97.0,yy+20.0,17.0,color)
+            mono(hex(d),x+185.0,yy+20.0,17.0,color)
+            label(operation(op),x+261.0,yy+20.0,16.0,if j==s.cursor{WHITE}else{DIM})
+        }
+        mono("EDIT  ${hex(s.cursor)}",x+24.0,y+479.0,16.0,COPPER)
+        button(mut p,24,x+133.0,y+451.0,39.0,42.0,"-",false)
+        mono(mnemonic(edit_op(s)),x+187.0,y+479.0,19.0,WHITE)
+        button(mut p,25,x+232.0,y+451.0,39.0,42.0,"+",false)
+        button(mut p,28,x+280.0,y+451.0,150.0,42.0,"FOLLOW PC $pc",s.follow)
+        button(mut p,30,x+439.0,y+451.0,91.0,42.0,"SET PC",false)
+    }
+    let val=edit_value(s)
+    panel(x+23.0,y+510.0,506.0,1.0,LINE,1.0)
+    mono(if s.memory {"RAM BYTE"}else{"OPERAND"},x+25.0,y+547.0,15.0,DIM)
+    mono("0x${hex(val)}   /   $val",x+128.0,y+547.0,19.0,WHITE)
+    button(mut p,26,x+447.0,y+520.0,38.0,38.0,"-",false)
+    button(mut p,27,x+492.0,y+520.0,38.0,38.0,"+",false)
+    for i in 0..8u64{
+        let on=bit(val,7-i)
+        button(mut p,707-i,x+24.0+i.to_f64()*64.0,y+569.0,58.0,44.0,if on{"1"}else{"0"},on)
+    }
+    label("Click bits to edit. Scroll rows to navigate.",x+26.0,y+651.0,16.0,DIM)
+    button(mut p,31,x+375.0,y+626.0,155.0,38.0,"RESET + RUN",false)
+}
+
+fn tool_hint(s:State) -> str {
+    if s.hover==1500 {return "F4    /    Write and run a BM-8 program"}
+    if s.hover==1501 {return "F6    /    Open the machine terminal"}
+    if s.hover==1502 {return if s.muted {"F7    /    Restore sound"}else{"F7    /    Mute sound"}}
+    if s.hover>=100 && s.hover<108 && s.cart==12 && s.big.focus==33 {return "Flip this bit to edit the live bullet count    /    Space resumes"}
+    if s.hover>=100 && s.hover<108 && s.cart>=7 {return "Click to change the live byte    /    Right-click to inspect"}
+    if s.hover>=100 && s.hover<108 {return "Click to flip bit 0${s.hover-100}     /     Right-click to inspect"}
+    if s.hover==2 {return "STEP    /    Execute one instruction and pause"}
+    if s.hover==1 {return "Space    /    Run or pause"}
+    if s.hover==3 {return "R    /    Rewind and clear RAM"}
+    if s.hover==7 {return "Operator guide"}
+    if s.hover==8 {return "H    /    Hide controls"}
+    if s.hover==6 {return "Tab    /    Inspect the processor and RAM"}
+    if s.hover==4 {return "Load a game or program"}
+    if s.hover==5 {return if s.cart>=7 {"Guest frame rate"}else{"Clock frequency"}}
+    if s.hover>=1100 && s.hover<1356 {
+        let addr=s.hover-1100
+        let value=s.cpu.ram[addr].to_u64()
+        if s.cart>=7 {return "RAM  ${word_hex((s.big.page+addr).to_u32())}    /    ${bin(value)}    /    Click to edit"}
+        return "RAM  ${hex(addr)}     /     ${bin(value)}     /     $value     /     Click to edit"
+    }
+    if s.hover==19 {return "Click to focus the CRT    /    G loads Vault Run    /    F9 loads DOOM"}
+    if s.hover==18 {return "Memory wall    /    Click any byte to edit"}
+    if s.hover==17 {return "T    /    Take a 24-second tour of the machine"}
+    if s.hover==13 {return "Recenter camera"}
+    if s.hover==11 {return "Operator's bridge"}
+    if s.hover==12 {return "Pull out the selected bit"}
+    if s.hover==10 {return "Fly inside the machine"}
+    if s.cart==12 && s.big.fault!=0 {return if s.big.err.len()>0 {s.big.err.clone()}else{"DOOM trap ${s.big.fault} at ${word_hex(s.big.last)}"}}
+    if s.cart==12 && s.big.frames==0 {return "Starting DOOM   /   ${s.big.ticks} instructions"}
+    if s.cart==12 && s.view==4 && rd32(s.big.ram,SIGNAL+32)!=0 {return "Up / Down select    /    Enter confirm    /    Esc return"}
+    if s.cart==12 && s.view==4 && s.big.lab && rd32(s.big.ram,SIGNAL+40)>=5 {return "Range clear    /    F9 restart    /    F2 bridge"}
+    if s.view==4 && s.cart==12 {return "WASD move + turn    /    Q C strafe    /    F fire    /    E use    /    M map    /    Esc menu    /    F2 bridge"}
+    if s.view==4 && s.cart==7 {return "WASD or arrows    /    Reach the green gate"}
+    if s.view==4 && s.cart==8 {return "A D or arrows    /    Catch the falling bit    /    F retries"}
+    if s.view==4 && s.cart==13 {return "WASD to steer    /    Hold F to fire    /    F retries"}
+    if s.view==4 && s.cart==14 {return "Arrow keys steer    /    Wrap the edges    /    F retries"}
+    if s.view==4 && s.cart==9 {return "A D or arrows    /    F launches or retries"}
+    if s.view==4 && s.cart==10 {return "Arrows draw    /    F pen    /    C color    /    X clear"}
+    if s.view==4 && s.cart==5 && s.lab.mounted {return "F4   /   Edit program      F6   /   Terminal      F2   /   Bridge"}
+    if s.view==4 && s.cart<7 {return "Live register trace    /    Choose PROGRAM to load a game"}
+    if s.hint_time>s.elapsed && s.view==0 {return "WASD fly    /    Q E height    /    Drag to look"}
+    if s.hint_time>s.elapsed && s.view==1 && s.cart==12 && s.big.focus==33 {return "F fires    /    Click a drum to edit bullets    /    5 focuses the CRT"}
+    if s.hint_time>s.elapsed && s.view==1 && s.cart>=7 {return "Click the monitor to play    /    F9 loads DOOM    /    PROGRAM changes cartridge"}
+    if s.hint_time>s.elapsed && s.view==1 {return "Click a drum to flip a bit   /   Pull STEP to advance"}
+    ""
+}
+fn hud(s:State,mut p:Pointer) needs {Native} {
+    Native.matrix(0x1701);Native.identity();Native.ortho(0.0,s.uw,s.uh,0.0,-5.0,5.0)
+    Native.matrix(0x1700);Native.identity()
+    Native.enable(0x0be2);Native.blend(0x0302,0x0303)
+    let mid=s.uw*0.5
+    let y=s.uh-89.0
+    if s.menu==5 {
+        p.id=0
+        workshop_ui(s,mut p)
+    } else if s.tour {
+        p.id=0
+        panel(0.0,s.uh-3.0,s.uw*s.tour_time/24.0,3.0,COPPER,0.85)
+        if s.tour_time<2.8 {
+            fade(0.0,s.uh-94.0,s.uw,94.0,0.0,0.85)
+            mono("TOUR     /     CLICK OR PRESS ANY KEY TO RETURN",32.0,s.uh-30.0,16.0,WHITE)
+        }
+    } else if s.visible {
+        bar_top(s,mut p)
+        if p.y>=y {p.id=0}
+        bar_bottom(s,mut p)
+        if s.view==2 && s.menu==0 {
+            frame(29.0,92.0,240.0,149.0,LINE,NOIR)
+            mono(if s.cart==12 && s.big.focus==33 {"BULLETS   /   BIT 0${s.pose.selected}"} else if s.cart>=7 && s.big.focus==32 {"FRAME   /   BIT 0${s.pose.selected}"} else if s.cart>=7 {"X${s.big.focus}   /   BIT 0${s.pose.selected}"}else{"REGISTER A   /   BIT 0${s.pose.selected}"},47.0,124.0,16.0,COPPER)
+            button(mut p,14,46.0,141.0,45.0,38.0,"<",false)
+            button(mut p,16,99.0,141.0,99.0,38.0,"FLIP",true)
+            button(mut p,15,206.0,141.0,45.0,38.0,">",false)
+            let mask=1u64<<s.pose.selected
+            mono("WEIGHT  $mask",48.0,215.0,16.0,DIM)
+        }
+        if s.menu==1 || s.menu==2 {menus(s,mut p)}
+        if s.menu==3 {editor(s,mut p)}
+        if s.menu==4 {guide(s,mut p)}
+        let note=if s.note_until>s.elapsed {s.note.clone()} else if s.menu==0 {tool_hint(s)} else {""}
+        if !note.is_empty(){
+            let len=note.len().to_f64()*8.79
+            let mx=if s.menu==3 {(s.uw-574.0)*0.5}else if s.menu==1 {mid+319.0}else{mid}
+            let yy=if s.menu==0 {if s.view==1 {92.0} else {y-19.0}}else{99.0}
+            panel(mx-len*0.5-17.0,yy-22.0,len+34.0,33.0,NOIR,0.94)
+            mono(note,mx-len*0.5,yy,16.0,WHITE)
+        }
+    }
+    Native.disable(0x0be2)
+}
+fn word_hex(v:u32)->str {
+    let n=v.to_u64()
+    "${hex(n>>24u64)}${hex(n>>16u64)}${hex(n>>8u64)}${hex(n)}"
+}
+fn reg_view(s:State,mut p:Pointer,x:f64,y:f64) needs {Native} {
+    mono("32 REGISTERS    /    CLICK ONE TO CONNECT THE DRUMS",x+24.0,y+132.0,15.0,DIM)
+    for j in 0..32u64 {
+        let xx=x+23.0+(j/16).to_f64()*257.0
+        let yy=y+148.0+(j%16).to_f64()*23.25
+        let over=hot(mut p,1400+j,xx,yy,248.0,23.25)
+        let chosen=s.big.focus==j
+        if j%2==0 {panel(xx,yy,247.0,23.1,DEEP,0.59)}
+        if chosen || over {panel(xx,yy,247.0,23.1,if over {LINE}else{0x51331f},1.0)}
+        mono("x$j",xx+8.0,yy+17.0,16.0,if chosen {COPPER}else{DIM})
+        mono(word_hex(s.big.reg[j]),xx+77.0,yy+17.0,17.0,if chosen {COPPER}else{WHITE})
+    }
+    panel(x+24.0,y+531.0,505.0,1.0,LINE,1.0)
+    mono("PC  ${word_hex(s.big.pc)}      LAST INSTRUCTION  ${word_hex(s.big.op)}",x+26.0,y+565.0,17.0,WHITE)
+    mono("GUEST WRITES  ${s.big.stores} BYTES     FRAME  ${s.big.frames}",x+26.0,y+600.0,16.0,0x8bdcbc)
+    if s.cart==12 {
+        button(mut p,1432,x+24.0,y+625.0,153.0,38.0,"FRAME",s.big.focus==32)
+        button(mut p,1433,x+185.0,y+625.0,180.0,38.0,"BULLETS",s.big.focus==33)
+    } else {button(mut p,1432,x+24.0,y+625.0,211.0,38.0,"FRAME TO DRUMS",s.big.focus==32)}
+    button(mut p,9,x+376.0,y+625.0,155.0,38.0,"BACK",false)
+}

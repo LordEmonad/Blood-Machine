@@ -1,0 +1,867 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / hu_stuff
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_ForeignTranslation(arg_ch:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_cond=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_cmp=flag((arg_ch).to_i8().to_i32()>(255u32).to_i8().to_i32())
+                if v_cmp!=0 {
+                    let v_conv=arg_ch
+                    let v_arrayidx=(g_frenchKeyMap+v_conv)
+                    let v5=read8(v_arrayidx)
+                    let next_v_cond=v5
+                    v_cond=next_v_cond
+                    section=2
+                    continue
+                } else {
+                    let next_v_cond=arg_ch
+                    v_cond=next_v_cond
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return v_cond
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HU_Init()->u32 needs {Bus,std.Unsafe} {
+    let mark=read32(stack_top)
+    let v_buffer=0u32
+    let v_i_0=0u32
+    let v_j_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_buffer=reserve(9u32*1u32)
+                write32(g_shiftxform,g_french_shiftxform)
+                let next_v_i_0=0u32
+                let next_v_j_0=33u32
+                v_i_0=next_v_i_0
+                v_j_0=next_v_j_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==63u32)
+                if v_exitcond_not!=0 {
+                    write32(stack_top,mark)
+                    return 0u32
+                } else {
+                    let v_inc=(v_j_0+1u32)
+                    let _=d_sprintf(v_buffer,g__str_147,v_j_0,0u32,0u32)
+                    let v_call2=d_W_CacheLumpName(v_buffer,1u32)
+                    let v_arrayidx=(g_hu_font+v_i_0*4u32)
+                    write32(v_arrayidx,v_call2)
+                    let v_inc3=(v_i_0+1u32)
+                    let next_v_i_0=v_inc3
+                    let next_v_j_0=v_inc
+                    v_i_0=next_v_i_0
+                    v_j_0=next_v_j_0
+                    section=1
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HU_Stop()->u32 needs {Bus,std.Unsafe} {
+    write8(g_headsupactive,0u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_HU_Start()->u32 needs {Bus,std.Unsafe} {
+    let v_s_0_in=0u32
+    let v_s_1=0u32
+    let v35=0u32
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v__b=read8(g_headsupactive)
+                if v__b!=0 {
+                    let _=d_HU_Stop()
+                    section=2
+                    continue
+                } else {
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                let v4=read32(g_consoleplayer)
+                let v_arrayidx=(g_players+v4*280u32)
+                write32(g_plr_197,v_arrayidx)
+                write32(g_message_on,0u32)
+                write32(g_message_dontfuckwithme,0u32)
+                write32(g_message_nottobefuckedwith,0u32)
+                write32(g_chat_on,0u32)
+                let _=d_HUlib_initSText(g_w_message,0u32,0u32,1u32,g_hu_font,33u32,g_message_on)
+                let v12=read32(g_hu_font)
+                let v_height=(v12+2u32)
+                let v14=read16(v_height)
+                let v_conv=(v14).to_i16().to_i32().to_u32()
+                let v_sub=(167u32-v_conv)
+                let _=d_HUlib_initTextLine(g_w_title,0u32,v_sub,g_hu_font,33u32)
+                let v18=read32(g_gamemode)
+                match v18 {
+                    0=>{
+                        section=3
+                        continue
+                    }
+                    1=>{
+                        section=3
+                        continue
+                    }
+                    3=>{
+                        section=3
+                        continue
+                    }
+                    _=>{
+                        section=4
+                        continue
+                    }
+                }
+            }
+            3=>{
+                let v20=read32(g_gameepisode)
+                let v21=(v20*9u32)
+                let v22=read32(g_gamemap)
+                let v_add=(v21+0xfffffff6u32)
+                let v_sub2=(v_add+v22)
+                let v_arrayidx3=(g_mapnames+v_sub2*4u32)
+                let next_v_s_0_in=v_arrayidx3
+                v_s_0_in=next_v_s_0_in
+                section=5
+                continue
+            }
+            4=>{
+                let v27=read32(g_gamemap)
+                let v_sub5=(v27+0xffffffffu32)
+                let v_arrayidx6=(g_mapnames2+v_sub5*4u32)
+                let next_v_s_0_in=v_arrayidx6
+                v_s_0_in=next_v_s_0_in
+                section=5
+                continue
+            }
+            5=>{
+                let v_s_0=read32(v_s_0_in)
+                let next_v_s_1=v_s_0
+                v_s_1=next_v_s_1
+                section=6
+                continue
+            }
+            6=>{
+                v35=read8(v_s_1)
+                let v_tobool7_not=flag(v35==0u32)
+                if v_tobool7_not!=0 {
+                    let v41=read32(g_hu_font)
+                    let v_height8=(v41+2u32)
+                    let v43=read16(v_height8)
+                    let v_conv9=(v43).to_i16().to_i32().to_u32()
+                    let v_add10=(v_conv9+1u32)
+                    let _=d_HUlib_initIText(g_w_chat,0u32,v_add10,g_hu_font,33u32,g_chat_on)
+                    let next_v_i_0=0u32
+                    v_i_0=next_v_i_0
+                    section=9
+                    continue
+                } else {
+                    let v_incdec_ptr=(v_s_1+1u32)
+                    let _=d_HUlib_addCharToTextLine(g_w_title,v35)
+                    let next_v_s_1=v_incdec_ptr
+                    v_s_1=next_v_s_1
+                    section=6
+                    continue
+                }
+            }
+            9=>{
+                let v_exitcond_not=flag(v_i_0==4u32)
+                if v_exitcond_not!=0 {
+                    write8(g_headsupactive,1u32)
+                    return 0u32
+                } else {
+                    let v_arrayidx14=(g_w_inputbuffer+v_i_0*120u32)
+                    let _=d_HUlib_initIText(v_arrayidx14,0u32,0u32,0u32,0u32,g_always_off)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    v_i_0=next_v_i_0
+                    section=9
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HU_Drawer()->u32 needs {Bus,std.Unsafe} {
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let _=d_HUlib_drawSText(g_w_message)
+                let _=d_HUlib_drawIText(g_w_chat)
+                let v2=read32(g_automapactive)
+                let v_tobool_not=flag(v2==0u32)
+                if v_tobool_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let _=d_HUlib_drawTextLine(g_w_title,0u32)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HU_Erase()->u32 needs {Bus,std.Unsafe} {
+    let _=d_HUlib_eraseSText(g_w_message)
+    let _=d_HUlib_eraseIText(g_w_chat)
+    let _=d_HUlib_eraseTextLine(g_w_title)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_HU_Ticker()->u32 needs {Bus,std.Unsafe} {
+    let v0=0u32
+    let v_tobool3=0u32
+    let v18=0u32
+    let v_i_0=0u32
+    let v_chatchar=0u32
+    let v49=0u32
+    let v_conv=0u32
+    let v_c_0=0u32
+    let v_arrayidx43=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v0=read32(g_message_counter)
+                let v_tobool_not=flag(v0==0u32)
+                if v_tobool_not!=0 {
+                    section=3
+                    continue
+                } else {
+                    let v_dec=(v0+0xffffffffu32)
+                    write32(g_message_counter,v_dec)
+                    let v_tobool1_not=flag(v_dec==0u32)
+                    if v_tobool1_not!=0 {
+                        write32(g_message_on,0u32)
+                        write32(g_message_nottobefuckedwith,0u32)
+                        section=3
+                        continue
+                    } else {
+                        section=3
+                        continue
+                    }
+                }
+            }
+            3=>{
+                let v10=read32(g_showMessages)
+                let v_tobool2=flag(v10!=0u32)
+                let v12=read32(g_message_dontfuckwithme)
+                v_tobool3=flag(v12!=0u32)
+                let v_or_cond=if v_tobool2!=0 {1u32}else{v_tobool3}
+                if v_or_cond!=0 {
+                    let v16=read32(g_plr_197)
+                    let v_message=(v16+216u32)
+                    v18=read32(v_message)
+                    let v_tobool5=flag(v18!=0u32)
+                    let v20=read32(g_message_nottobefuckedwith)
+                    let v_tobool7=flag(v20==0u32)
+                    let v22=if v_tobool7!=0 {1u32}else{v_tobool3}
+                    let v_or_cond104=if v_tobool5!=0 {v22}else{0u32}
+                    if v_or_cond104!=0 {
+                        let _=d_HUlib_addMessageToSText(g_w_message,0u32,v18)
+                        let v26=read32(g_plr_197)
+                        let v_message15=(v26+216u32)
+                        write32(v_message15,0u32)
+                        write32(g_message_on,1u32)
+                        write32(g_message_counter,140u32)
+                        let v31=read32(g_message_dontfuckwithme)
+                        write32(g_message_nottobefuckedwith,v31)
+                        write32(g_message_dontfuckwithme,0u32)
+                        section=6
+                        continue
+                    } else {
+                        section=6
+                        continue
+                    }
+                } else {
+                    section=6
+                    continue
+                }
+            }
+            6=>{
+                let v35=read32(g_netgame)
+                let v_tobool18_not=flag(v35==0u32)
+                if v_tobool18_not!=0 {
+                    section=21
+                    continue
+                } else {
+                    let next_v_i_0=0u32
+                    v_i_0=next_v_i_0
+                    section=7
+                    continue
+                }
+            }
+            7=>{
+                let v_exitcond_not=flag(v_i_0==4u32)
+                if v_exitcond_not!=0 {
+                    section=21
+                    continue
+                } else {
+                    let v_arrayidx=(g_playeringame+v_i_0*4u32)
+                    let v42=read32(v_arrayidx)
+                    let v_tobool20_not=flag(v42==0u32)
+                    let v44=read32(g_consoleplayer)
+                    let v_cmp23_not=flag(v_i_0==v44)
+                    let v_or_cond105=if v_tobool20_not!=0 {1u32}else{v_cmp23_not}
+                    if v_or_cond105!=0 {
+                        section=20
+                        continue
+                    } else {
+                        v_chatchar=((g_players+14u32)+v_i_0*280u32)
+                        v49=read8(v_chatchar)
+                        v_conv=v49
+                        let v_tobool26_not=flag(v49==0u32)
+                        if v_tobool26_not!=0 {
+                            section=20
+                            continue
+                        } else {
+                            let v_cmp29=flag(v49<6u32)
+                            if v_cmp29!=0 {
+                                let v_arrayidx32=(g_chat_dest+v_i_0)
+                                write8(v_arrayidx32,v49)
+                                section=19
+                                continue
+                            } else {
+                                let v58=((v49+159u32)&255u32)
+                                let v_or_cond83=flag(v58<26u32)
+                                if v_or_cond83!=0 {
+                                    let v61=read32(g_shiftxform)
+                                    let v_arrayidx41=(v61+v_conv)
+                                    let v63=read8(v_arrayidx41)
+                                    let next_v_c_0=v63
+                                    v_c_0=next_v_c_0
+                                    section=14
+                                    continue
+                                } else {
+                                    let next_v_c_0=v49
+                                    v_c_0=next_v_c_0
+                                    section=14
+                                    continue
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            14=>{
+                v_arrayidx43=(g_w_inputbuffer+v_i_0*120u32)
+                let v_call=d_HUlib_keyInIText(v_arrayidx43,v_c_0)
+                let v_tobool44=flag(v_call!=0u32)
+                let v_cmp47=flag(v_c_0==13u32)
+                let v_or_cond84=((v_cmp47&v_tobool44)&1u32)
+                if v_or_cond84!=0 {
+                    let v_len=(v_arrayidx43+100u32)
+                    let v73=read32(v_len)
+                    let v_tobool51_not=flag(v73==0u32)
+                    if v_tobool51_not!=0 {
+                        section=18
+                        continue
+                    } else {
+                        let v_arrayidx53=(g_chat_dest+v_i_0)
+                        let v77=read8(v_arrayidx53)
+                        let v_conv54=v77
+                        let v79=read32(g_consoleplayer)
+                        let v_add=(v79+1u32)
+                        let v_cmp55=flag(v_add==v_conv54)
+                        let v_cmp60=flag(v77==5u32)
+                        let v_or_cond106=((v_cmp60|v_cmp55)&1u32)
+                        if v_or_cond106!=0 {
+                            let v_arrayidx63=(g_player_names+v_i_0*4u32)
+                            let v86=read32(v_arrayidx63)
+                            let v_l66=(v_arrayidx43+16u32)
+                            let _=d_HUlib_addMessageToSText(g_w_message,v86,v_l66)
+                            write32(g_message_nottobefuckedwith,1u32)
+                            write32(g_message_on,1u32)
+                            write32(g_message_counter,140u32)
+                            let v92=read32(g_gamemode)
+                            let v_cmp67=flag(v92==2u32)
+                            let v__=if v_cmp67!=0 {108u32}else{87u32}
+                            let _=d_S_StartSound(0u32,v__)
+                            section=18
+                            continue
+                        } else {
+                            section=18
+                            continue
+                        }
+                    }
+                } else {
+                    section=19
+                    continue
+                }
+            }
+            18=>{
+                let _=d_HUlib_resetIText(v_arrayidx43)
+                section=19
+                continue
+            }
+            19=>{
+                write8(v_chatchar,0u32)
+                section=20
+                continue
+            }
+            20=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                v_i_0=next_v_i_0
+                section=7
+                continue
+            }
+            21=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HU_queueChatChar(arg_c:u32)->u32 needs {Bus,std.Unsafe} {
+    let v1=0u32
+    let v_and=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v1=read32(g_head)
+                let v_add=(v1+1u32)
+                v_and=(v_add&127u32)
+                let v4=read32(g_tail)
+                let v_cmp=flag(v_and==v4)
+                if v_cmp!=0 {
+                    let v7=read32(g_plr_197)
+                    let v_message=(v7+216u32)
+                    write32(v_message,g__str_148)
+                    section=3
+                    continue
+                } else {
+                    let v_arrayidx=(g_chatchars+v1)
+                    write8(v_arrayidx,arg_c)
+                    write32(g_head,v_and)
+                    section=3
+                    continue
+                }
+            }
+            3=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_HU_Responder(arg_ev:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_i_0=0u32
+    let v_numplayers_0=0u32
+    let v_data1=0u32
+    let v12=0u32
+    let v_cmp15_not=0u32
+    let v_tobool25_not=0u32
+    let v44=0u32
+    let v_message78=0u32
+    let v_inc58189=0u32
+    let v_i_1=0u32
+    let v_cmp49_not=0u32
+    let v_inc58=0u32
+    let v__str_150_sink=0u32
+    let v_inc58188=0u32
+    let v_conv99=0u32
+    let v_arrayidx104=0u32
+    let v__sink=0u32
+    let v_macromessage_0=0u32
+    let v_call110=0u32
+    let v_c_0=0u32
+    let v_call124=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let next_v_i_0=0u32
+                let next_v_numplayers_0=0u32
+                v_i_0=next_v_i_0
+                v_numplayers_0=next_v_numplayers_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==4u32)
+                if v_exitcond_not!=0 {
+                    v_data1=(arg_ev+4u32)
+                    v12=read32(v_data1)
+                    let v13=read32(arg_ev)
+                    v_cmp15_not=flag(v13==0u32)
+                    match v12 {
+                        182=>{
+                            section=4
+                            continue
+                        }
+                        184=>{
+                            section=5
+                            continue
+                        }
+                        _=>{
+                            section=6
+                            continue
+                        }
+                    }
+                } else {
+                    let v_arrayidx=(g_playeringame+v_i_0*4u32)
+                    let v7=read32(v_arrayidx)
+                    let v_add=(v7+v_numplayers_0)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    let next_v_numplayers_0=v_add
+                    v_i_0=next_v_i_0
+                    v_numplayers_0=next_v_numplayers_0
+                    section=1
+                    continue
+                }
+            }
+            4=>{
+                let v_conv=v_cmp15_not
+                write32(g_HU_Responder_shiftdown,v_conv)
+                let next_v_retval_0=0u32
+                v_retval_0=next_v_retval_0
+                section=38
+                continue
+            }
+            5=>{
+                let v_conv12=v_cmp15_not
+                write32(g_HU_Responder_altdown,v_conv12)
+                let next_v_retval_0=0u32
+                v_retval_0=next_v_retval_0
+                section=38
+                continue
+            }
+            6=>{
+                if v_cmp15_not!=0 {
+                    let v23=read32(g_chat_on)
+                    let v_tobool_not=flag(v23==0u32)
+                    if v_tobool_not!=0 {
+                        let v_cmp21=flag(v12==13u32)
+                        if v_cmp21!=0 {
+                            write32(g_message_on,1u32)
+                            write32(g_message_counter,140u32)
+                            let next_v_retval_0=1u32
+                            v_retval_0=next_v_retval_0
+                            section=38
+                            continue
+                        } else {
+                            let v31=read32(g_netgame)
+                            v_tobool25_not=flag(v31!=0u32)
+                            let v_cmp27=flag(v12==116u32)
+                            let v_or_cond184=((v_cmp27&v_tobool25_not)&1u32)
+                            if v_or_cond184!=0 {
+                                write32(g_chat_on,1u32)
+                                let _=d_HUlib_resetIText(g_w_chat)
+                                let _=d_HU_queueChatChar(5u32)
+                                let next_v_retval_0=1u32
+                                v_retval_0=next_v_retval_0
+                                section=38
+                                continue
+                            } else {
+                                let v_cmp33=flag((v_numplayers_0).to_i32()>(2u32).to_i32())
+                                let v_or_cond=if v_tobool25_not!=0 {v_cmp33}else{0u32}
+                                if v_or_cond!=0 {
+                                    let v_HU_Responder_num_nobrainers_promoted=read32(g_HU_Responder_num_nobrainers)
+                                    v44=read32(g_consoleplayer)
+                                    let v45=read32(g_plr_197)
+                                    v_message78=(v45+216u32)
+                                    let next_v_inc58189=v_HU_Responder_num_nobrainers_promoted
+                                    let next_v_i_1=0u32
+                                    v_inc58189=next_v_inc58189
+                                    v_i_1=next_v_i_1
+                                    section=14
+                                    continue
+                                } else {
+                                    let next_v_retval_0=0u32
+                                    v_retval_0=next_v_retval_0
+                                    section=38
+                                    continue
+                                }
+                            }
+                        }
+                    } else {
+                        let v88=read32(g_HU_Responder_altdown)
+                        let v_tobool95_not=flag(v88==0u32)
+                        if v_tobool95_not!=0 {
+                            let v_conv94=(v12&255u32)
+                            v_call110=d_ForeignTranslation(v_conv94)
+                            let v115=read32(g_HU_Responder_shiftdown)
+                            let v_tobool111_not=flag(v115!=0u32)
+                            let v117=((v_call110+159u32)&255u32)
+                            let v_or_cond150=flag(v117<26u32)
+                            let v_or_cond186=if v_tobool111_not!=0 {1u32}else{v_or_cond150}
+                            if v_or_cond186!=0 {
+                                let v121=read32(g_shiftxform)
+                                let v_idxprom121=v_call110
+                                let v_arrayidx122=(v121+v_idxprom121)
+                                let v124=read8(v_arrayidx122)
+                                let next_v_c_0=v124
+                                v_c_0=next_v_c_0
+                                section=32
+                                continue
+                            } else {
+                                let next_v_c_0=v_call110
+                                v_c_0=next_v_c_0
+                                section=32
+                                continue
+                            }
+                        } else {
+                            let v_conv98=(v12+208u32)
+                            v_conv99=(v_conv98&255u32)
+                            let v_cmp100=flag(v_conv99>9u32)
+                            if v_cmp100!=0 {
+                                let next_v_retval_0=0u32
+                                v_retval_0=next_v_retval_0
+                                section=38
+                                continue
+                            } else {
+                                v_arrayidx104=(g_chat_macros+v_conv99*4u32)
+                                let v96=read32(v_arrayidx104)
+                                let next_v__sink=13u32
+                                let next_v_macromessage_0=v96
+                                v__sink=next_v__sink
+                                v_macromessage_0=next_v_macromessage_0
+                                section=28
+                                continue
+                            }
+                        }
+                    }
+                } else {
+                    let next_v_retval_0=0u32
+                    v_retval_0=next_v_retval_0
+                    section=38
+                    continue
+                }
+            }
+            14=>{
+                let v_exitcond191_not=flag(v_i_1==4u32)
+                if v_exitcond191_not!=0 {
+                    let next_v_retval_0=0u32
+                    v_retval_0=next_v_retval_0
+                    section=38
+                    continue
+                } else {
+                    let v52=read32(v_data1)
+                    let v_arrayidx41=(g_HU_Responder_destination_keys+v_i_1)
+                    let v54=read8(v_arrayidx41)
+                    let v_conv42=v54
+                    let v_cmp43=flag(v52==v_conv42)
+                    if v_cmp43!=0 {
+                        let v_arrayidx46=(g_playeringame+v_i_1*4u32)
+                        let v59=read32(v_arrayidx46)
+                        let v_tobool47_not=flag(v59==0u32)
+                        v_cmp49_not=flag(v_i_1==v44)
+                        let v_or_cond185=if v_tobool47_not!=0 {1u32}else{v_cmp49_not}
+                        if v_or_cond185!=0 {
+                            if v_cmp49_not!=0 {
+                                v_inc58=(v_inc58189+1u32)
+                                write32(g_HU_Responder_num_nobrainers,v_inc58)
+                                let v_cmp59=flag((v_inc58).to_i32()<(3u32).to_i32())
+                                if v_cmp59!=0 {
+                                    let next_v__str_150_sink=g__str_149
+                                    v__str_150_sink=next_v__str_150_sink
+                                    section=23
+                                    continue
+                                } else {
+                                    let v_cmp63=flag(v_inc58<6u32)
+                                    if v_cmp63!=0 {
+                                        let next_v__str_150_sink=g__str_150
+                                        v__str_150_sink=next_v__str_150_sink
+                                        section=23
+                                        continue
+                                    } else {
+                                        let v_cmp68=flag(v_inc58<9u32)
+                                        if v_cmp68!=0 {
+                                            let next_v__str_150_sink=g__str_151
+                                            v__str_150_sink=next_v__str_150_sink
+                                            section=23
+                                            continue
+                                        } else {
+                                            let v_cmp73=flag(v_inc58<32u32)
+                                            let v__str_152__str_153=if v_cmp73!=0 {g__str_152}else{g__str_153}
+                                            let next_v__str_150_sink=v__str_152__str_153
+                                            v__str_150_sink=next_v__str_150_sink
+                                            section=23
+                                            continue
+                                        }
+                                    }
+                                }
+                            } else {
+                                let next_v_inc58188=v_inc58189
+                                v_inc58188=next_v_inc58188
+                                section=24
+                                continue
+                            }
+                        } else {
+                            write32(g_chat_on,1u32)
+                            let _=d_HUlib_resetIText(g_w_chat)
+                            let v66=(v_i_1&255u32)
+                            let v_conv53=((v66+1u32)&255u32)
+                            let _=d_HU_queueChatChar(v_conv53)
+                            let next_v_retval_0=1u32
+                            v_retval_0=next_v_retval_0
+                            section=38
+                            continue
+                        }
+                    } else {
+                        let next_v_inc58188=v_inc58189
+                        v_inc58188=next_v_inc58188
+                        section=24
+                        continue
+                    }
+                }
+            }
+            23=>{
+                write32(v_message78,v__str_150_sink)
+                let next_v_inc58188=v_inc58
+                v_inc58188=next_v_inc58188
+                section=24
+                continue
+            }
+            24=>{
+                let v_inc87=(v_i_1+1u32)
+                let next_v_inc58189=v_inc58188
+                let next_v_i_1=v_inc87
+                v_inc58189=next_v_inc58189
+                v_i_1=next_v_i_1
+                section=14
+                continue
+            }
+            28=>{
+                let _=d_HU_queueChatChar(v__sink)
+                let v101=read8(v_macromessage_0)
+                let v_tobool105_not=flag(v101==0u32)
+                let v_incdec_ptr=(v_macromessage_0+1u32)
+                if v_tobool105_not!=0 {
+                    let _=d_HU_queueChatChar(13u32)
+                    write32(g_chat_on,0u32)
+                    let v107=read32(v_arrayidx104)
+                    let _=d_strcpy(g_HU_Responder_lastmessage,v107)
+                    let v109=read32(g_plr_197)
+                    let v_message108=(v109+216u32)
+                    write32(v_message108,g_HU_Responder_lastmessage)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=38
+                    continue
+                } else {
+                    let next_v__sink=v101
+                    let next_v_macromessage_0=v_incdec_ptr
+                    v__sink=next_v__sink
+                    v_macromessage_0=next_v_macromessage_0
+                    section=28
+                    continue
+                }
+            }
+            32=>{
+                v_call124=d_HUlib_keyInIText(g_w_chat,v_c_0)
+                let v_tobool125_not=flag(v_call124==0u32)
+                if v_tobool125_not!=0 {
+                    section=34
+                    continue
+                } else {
+                    let _=d_HU_queueChatChar(v_c_0)
+                    section=34
+                    continue
+                }
+            }
+            34=>{
+                match v_c_0 {
+                    13=>{
+                        section=35
+                        continue
+                    }
+                    27=>{
+                        section=37
+                        continue
+                    }
+                    _=>{
+                        let next_v_retval_0=v_call124
+                        v_retval_0=next_v_retval_0
+                        section=38
+                        continue
+                    }
+                }
+            }
+            35=>{
+                write32(g_chat_on,0u32)
+                let v134=read32((g_w_chat+100u32))
+                let v_tobool132_not=flag(v134==0u32)
+                if v_tobool132_not!=0 {
+                    let next_v_retval_0=v_call124
+                    v_retval_0=next_v_retval_0
+                    section=38
+                    continue
+                } else {
+                    let _=d_strcpy(g_HU_Responder_lastmessage,(g_w_chat+16u32))
+                    let v138=read32(g_plr_197)
+                    let v_message135=(v138+216u32)
+                    write32(v_message135,g_HU_Responder_lastmessage)
+                    let next_v_retval_0=v_call124
+                    v_retval_0=next_v_retval_0
+                    section=38
+                    continue
+                }
+            }
+            37=>{
+                write32(g_chat_on,0u32)
+                let next_v_retval_0=v_call124
+                v_retval_0=next_v_retval_0
+                section=38
+                continue
+            }
+            38=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

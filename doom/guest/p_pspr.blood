@@ -1,0 +1,1500 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / p_pspr
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_P_SetPsprite(arg_player:u32,arg_position:u32,arg_stnum:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_arrayidx=0u32
+    let v_tics4=0u32
+    let v_sx=0u32
+    let v_sy=0u32
+    let v_stnum_addr_0=0u32
+    let v_arrayidx2=0u32
+    let v17=0u32
+    let v20=0u32
+    let v31=0u32
+    let v35=0u32
+    let v40=0u32
+    let v41=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_psprites=(arg_player+244u32)
+                v_arrayidx=(v_psprites+arg_position*16u32)
+                v_tics4=(v_arrayidx+4u32)
+                v_sx=(v_arrayidx+8u32)
+                v_sy=(v_arrayidx+12u32)
+                let next_v_stnum_addr_0=arg_stnum
+                v_stnum_addr_0=next_v_stnum_addr_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_tobool_not=flag(v_stnum_addr_0==0u32)
+                if v_tobool_not!=0 {
+                    write32(v_arrayidx,0u32)
+                    section=9
+                    continue
+                } else {
+                    v_arrayidx2=(g_states+v_stnum_addr_0*28u32)
+                    write32(v_arrayidx,v_arrayidx2)
+                    let v_tics=(v_arrayidx2+8u32)
+                    v17=read32(v_tics)
+                    write32(v_tics4,v17)
+                    let v_misc1=(v_arrayidx2+20u32)
+                    v20=read32(v_misc1)
+                    let v_tobool5_not=flag(v20==0u32)
+                    if v_tobool5_not!=0 {
+                        section=5
+                        continue
+                    } else {
+                        let v_shl=(v20<<16u32)
+                        write32(v_sx,v_shl)
+                        let v_misc2=(v_arrayidx2+24u32)
+                        let v26=read32(v_misc2)
+                        let v_shl8=(v26<<16u32)
+                        write32(v_sy,v_shl8)
+                        section=5
+                        continue
+                    }
+                }
+            }
+            5=>{
+                let v_action=(v_arrayidx2+12u32)
+                v31=read32(v_action)
+                let v_tobool10_not=flag(v31==0u32)
+                if v_tobool10_not!=0 {
+                    let next_v40=v17
+                    let next_v41=v_arrayidx2
+                    v40=next_v40
+                    v41=next_v41
+                    section=8
+                    continue
+                } else {
+                    let _=dispatch(v31,arg_player,v_arrayidx)
+                    v35=read32(v_arrayidx)
+                    let v_tobool14_not=flag(v35==0u32)
+                    if v_tobool14_not!=0 {
+                        section=9
+                        continue
+                    } else {
+                        let v__pre=read32(v_tics4)
+                        let next_v40=v__pre
+                        let next_v41=v35
+                        v40=next_v40
+                        v41=next_v41
+                        section=8
+                        continue
+                    }
+                }
+            }
+            8=>{
+                let v_nextstate=(v41+16u32)
+                let v43=read32(v_nextstate)
+                let v_tobool20_not=flag(v40==0u32)
+                if v_tobool20_not!=0 {
+                    let next_v_stnum_addr_0=v43
+                    v_stnum_addr_0=next_v_stnum_addr_0
+                    section=1
+                    continue
+                } else {
+                    section=9
+                    continue
+                }
+            }
+            9=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_BringUpWeapon(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_pendingweapon=0u32
+    let v9=0u32
+    let v16=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_pendingweapon=(arg_player+116u32)
+                let v2=read32(v_pendingweapon)
+                let v_cmp=flag(v2==10u32)
+                if v_cmp!=0 {
+                    let v_readyweapon=(arg_player+112u32)
+                    let v6=read32(v_readyweapon)
+                    write32(v_pendingweapon,v6)
+                    let next_v9=v6
+                    v9=next_v9
+                    section=2
+                    continue
+                } else {
+                    let next_v9=v2
+                    v9=next_v9
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                let v_cmp3=flag(v9==7u32)
+                if v_cmp3!=0 {
+                    let v12=read32(arg_player)
+                    let _=d_S_StartSound(v12,10u32)
+                    let v__pre=read32(v_pendingweapon)
+                    let next_v16=v__pre
+                    v16=next_v16
+                    section=4
+                    continue
+                } else {
+                    let next_v16=v9
+                    v16=next_v16
+                    section=4
+                    continue
+                }
+            }
+            4=>{
+                let v_upstate=((g_weaponinfo+4u32)+v16*24u32)
+                let v18=read32(v_upstate)
+                write32(v_pendingweapon,10u32)
+                let v_sy=(arg_player+256u32)
+                write32(v_sy,0x800000u32)
+                let _=d_P_SetPsprite(arg_player,0u32,v18)
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_CheckAmmo(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=0u32
+    let v4=0u32
+    let v_ammo9=0u32
+    let v_arrayidx16=0u32
+    let v_cmp19=0u32
+    let v_pendingweapon=0u32
+    let v_arrayidx23=0u32
+    let v_arrayidx27=0u32
+    let v_cmp30=0u32
+    let v_arrayidx35=0u32
+    let v_arrayidx45=0u32
+    let v_arrayidx61=0u32
+    let v_arrayidx67=0u32
+    let v_arrayidx71=0u32
+    let v_arrayidx77=0u32
+    let v__sink=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_readyweapon=(arg_player+112u32)
+                v2=read32(v_readyweapon)
+                let v_arrayidx=(g_weaponinfo+v2*24u32)
+                v4=read32(v_arrayidx)
+                let v_cmp8=flag(v4==5u32)
+                if v_cmp8!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=18
+                    continue
+                } else {
+                    let v_switch_selectcmp135=flag(v2==6u32)
+                    let v_switch_selectcmp=flag(v2==8u32)
+                    let v_switch_select=if v_switch_selectcmp!=0 {2u32}else{1u32}
+                    let v_switch_select136=if v_switch_selectcmp135!=0 {40u32}else{v_switch_select}
+                    v_ammo9=(arg_player+156u32)
+                    let v_arrayidx10=(v_ammo9+v4*4u32)
+                    let v13=read32(v_arrayidx10)
+                    let v_cmp11_not=flag((v13).to_i32()<(v_switch_select136).to_i32())
+                    if v_cmp11_not!=0 {
+                        let v_arrayidx14=(arg_player+140u32)
+                        let v17=read32(v_arrayidx14)
+                        let v_tobool_not=flag(v17==0u32)
+                        v_arrayidx16=(arg_player+164u32)
+                        let v20=read32(g_gamemode)
+                        v_cmp19=flag(v20!=0u32)
+                        v_pendingweapon=(arg_player+116u32)
+                        v_arrayidx23=(arg_player+152u32)
+                        v_arrayidx27=(arg_player+160u32)
+                        v_cmp30=flag(v20==2u32)
+                        v_arrayidx35=(arg_player+132u32)
+                        v_arrayidx45=(arg_player+128u32)
+                        v_arrayidx61=(arg_player+148u32)
+                        v_arrayidx67=(arg_player+136u32)
+                        v_arrayidx71=(arg_player+168u32)
+                        v_arrayidx77=(arg_player+144u32)
+                        if v_tobool_not!=0 {
+                            section=4
+                            continue
+                        } else {
+                            let v33=read32(v_arrayidx16)
+                            let v_tobool17=flag(v33!=0u32)
+                            let v_or_cond=if v_tobool17!=0 {v_cmp19}else{0u32}
+                            if v_or_cond!=0 {
+                                let next_v__sink=5u32
+                                v__sink=next_v__sink
+                                section=17
+                                continue
+                            } else {
+                                section=4
+                                continue
+                            }
+                        }
+                    } else {
+                        let next_v_retval_0=1u32
+                        v_retval_0=next_v_retval_0
+                        section=18
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v37=read32(v_arrayidx23)
+                let v_tobool24_not=flag(v37==0u32)
+                if v_tobool24_not!=0 {
+                    section=6
+                    continue
+                } else {
+                    let v40=read32(v_arrayidx27)
+                    let v_cmp28=flag((v40).to_i32()>(2u32).to_i32())
+                    let v_or_cond102=if v_cmp28!=0 {v_cmp30}else{0u32}
+                    if v_or_cond102!=0 {
+                        let next_v__sink=8u32
+                        v__sink=next_v__sink
+                        section=17
+                        continue
+                    } else {
+                        section=6
+                        continue
+                    }
+                }
+            }
+            6=>{
+                let v44=read32(v_arrayidx35)
+                let v_tobool36_not=flag(v44==0u32)
+                if v_tobool36_not!=0 {
+                    section=8
+                    continue
+                } else {
+                    let v47=read32(v_ammo9)
+                    let v_tobool40_not=flag(v47==0u32)
+                    if v_tobool40_not!=0 {
+                        section=8
+                        continue
+                    } else {
+                        let next_v__sink=3u32
+                        v__sink=next_v__sink
+                        section=17
+                        continue
+                    }
+                }
+            }
+            8=>{
+                let v50=read32(v_arrayidx45)
+                let v_tobool46_not=flag(v50==0u32)
+                if v_tobool46_not!=0 {
+                    section=10
+                    continue
+                } else {
+                    let v53=read32(v_arrayidx27)
+                    let v_tobool50_not=flag(v53==0u32)
+                    if v_tobool50_not!=0 {
+                        section=10
+                        continue
+                    } else {
+                        let next_v__sink=2u32
+                        v__sink=next_v__sink
+                        section=17
+                        continue
+                    }
+                }
+            }
+            10=>{
+                let v56=read32(v_ammo9)
+                let v_tobool56_not=flag(v56==0u32)
+                if v_tobool56_not!=0 {
+                    let v59=read32(v_arrayidx61)
+                    let v_tobool62_not=flag(v59==0u32)
+                    if v_tobool62_not!=0 {
+                        let v62=read32(v_arrayidx67)
+                        let v_tobool68_not=flag(v62==0u32)
+                        if v_tobool68_not!=0 {
+                            section=14
+                            continue
+                        } else {
+                            let v65=read32(v_arrayidx71)
+                            let v_tobool72_not=flag(v65==0u32)
+                            if v_tobool72_not!=0 {
+                                section=14
+                                continue
+                            } else {
+                                let next_v__sink=4u32
+                                v__sink=next_v__sink
+                                section=17
+                                continue
+                            }
+                        }
+                    } else {
+                        let next_v__sink=7u32
+                        v__sink=next_v__sink
+                        section=17
+                        continue
+                    }
+                } else {
+                    let next_v__sink=1u32
+                    v__sink=next_v__sink
+                    section=17
+                    continue
+                }
+            }
+            14=>{
+                let v68=read32(v_arrayidx77)
+                let v_tobool78_not=flag(v68==0u32)
+                if v_tobool78_not!=0 {
+                    section=16
+                    continue
+                } else {
+                    let v71=read32(v_arrayidx16)
+                    let v_cmp82=flag((v71).to_i32()>(40u32).to_i32())
+                    let v_or_cond103=if v_cmp82!=0 {v_cmp19}else{0u32}
+                    if v_or_cond103!=0 {
+                        let next_v__sink=6u32
+                        v__sink=next_v__sink
+                        section=17
+                        continue
+                    } else {
+                        section=16
+                        continue
+                    }
+                }
+            }
+            16=>{
+                let next_v__sink=0u32
+                v__sink=next_v__sink
+                section=17
+                continue
+            }
+            17=>{
+                write32(v_pendingweapon,v__sink)
+                let v_downstate=((g_weaponinfo+8u32)+v2*24u32)
+                let v79=read32(v_downstate)
+                let _=d_P_SetPsprite(arg_player,0u32,v79)
+                let next_v_retval_0=0u32
+                v_retval_0=next_v_retval_0
+                section=18
+                continue
+            }
+            18=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_FireWeapon(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_call=d_P_CheckAmmo(arg_player)
+                let v_tobool_not=flag(v_call==0u32)
+                if v_tobool_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let v4=read32(arg_player)
+                    let _=d_P_SetMobjState(v4,154u32)
+                    let v_readyweapon=(arg_player+112u32)
+                    let v7=read32(v_readyweapon)
+                    let v_atkstate=((g_weaponinfo+16u32)+v7*24u32)
+                    let v9=read32(v_atkstate)
+                    let _=d_P_SetPsprite(arg_player,0u32,v9)
+                    let v11=read32(arg_player)
+                    let _=d_P_NoiseAlert(v11,v11)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_DropWeapon(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_readyweapon=(arg_player+112u32)
+    let v2=read32(v_readyweapon)
+    let v_downstate=((g_weaponinfo+8u32)+v2*24u32)
+    let v4=read32(v_downstate)
+    let _=d_P_SetPsprite(arg_player,0u32,v4)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_WeaponReady(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=0u32
+    let v_readyweapon=0u32
+    let v_attackdown30=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v2=read32(arg_player)
+                let v_state=(v2+100u32)
+                let v4=read32(v_state)
+                let v_cmp=flag(v4==(g_states+4312u32))
+                let v_cmp3=flag(v4==(g_states+4340u32))
+                let v_or_cond=if v_cmp!=0 {1u32}else{v_cmp3}
+                if v_or_cond!=0 {
+                    let _=d_P_SetMobjState(v2,149u32)
+                    section=2
+                    continue
+                } else {
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                v_readyweapon=(arg_player+112u32)
+                let v12=read32(v_readyweapon)
+                let v_cmp5=flag(v12==7u32)
+                if v_cmp5!=0 {
+                    let v15=read32(arg_psp)
+                    let v_cmp7=flag(v15==(g_states+1876u32))
+                    if v_cmp7!=0 {
+                        let v18=read32(arg_player)
+                        let _=d_S_StartSound(v18,11u32)
+                        section=5
+                        continue
+                    } else {
+                        section=5
+                        continue
+                    }
+                } else {
+                    section=5
+                    continue
+                }
+            }
+            5=>{
+                let v_pendingweapon=(arg_player+116u32)
+                let v22=read32(v_pendingweapon)
+                let v_cmp11_not=flag(v22==10u32)
+                if v_cmp11_not!=0 {
+                    let v_health=(arg_player+32u32)
+                    let v26=read32(v_health)
+                    let v_tobool_not=flag(v26==0u32)
+                    if v_tobool_not!=0 {
+                        section=7
+                        continue
+                    } else {
+                        let v_buttons=(arg_player+15u32)
+                        let v35=read8(v_buttons)
+                        let v36=((v35&1u32)&255u32)
+                        let v_tobool16_not=flag(v36==0u32)
+                        v_attackdown30=(arg_player+188u32)
+                        if v_tobool16_not!=0 {
+                            write32(v_attackdown30,0u32)
+                            section=13
+                            continue
+                        } else {
+                            let v40=read32(v_attackdown30)
+                            let v_tobool18_not=flag(v40==0u32)
+                            if v_tobool18_not!=0 {
+                                section=11
+                                continue
+                            } else {
+                                let v43=read32(v_readyweapon)
+                                match v43 {
+                                    4=>{
+                                        section=13
+                                        continue
+                                    }
+                                    6=>{
+                                        section=13
+                                        continue
+                                    }
+                                    _=>{
+                                        section=11
+                                        continue
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    section=7
+                    continue
+                }
+            }
+            7=>{
+                let v29=read32(v_readyweapon)
+                let v_downstate=((g_weaponinfo+8u32)+v29*24u32)
+                let v31=read32(v_downstate)
+                let _=d_P_SetPsprite(arg_player,0u32,v31)
+                section=14
+                continue
+            }
+            11=>{
+                write32(v_attackdown30,1u32)
+                let _=d_P_FireWeapon(arg_player)
+                section=14
+                continue
+            }
+            13=>{
+                let v50=read32(g_leveltime)
+                let v_mul=(v50<<7u32)
+                let v_and32=(v_mul&8064u32)
+                let v_bob=(arg_player+28u32)
+                let v54=read32(v_bob)
+                let v55=read32(g_finecosine)
+                let v_arrayidx33=(v55+v_and32*4u32)
+                let v57=read32(v_arrayidx33)
+                let v_call34=FixedMul(v54,v57)
+                let v_add=(v_call34+0x10000u32)
+                let v_sx=(arg_psp+8u32)
+                write32(v_sx,v_add)
+                let v_and35=(v_mul&3968u32)
+                let v63=read32(v_bob)
+                let v_arrayidx37=(g_finesine+v_and35*4u32)
+                let v65=read32(v_arrayidx37)
+                let v_call38=FixedMul(v63,v65)
+                let v_add39=(v_call38+0x200000u32)
+                let v_sy=(arg_psp+12u32)
+                write32(v_sy,v_add39)
+                section=14
+                continue
+            }
+            14=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_ReFire(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_buttons=(arg_player+15u32)
+                let v3=read8(v_buttons)
+                let v4=((v3&1u32)&255u32)
+                let v_tobool_not=flag(v4==0u32)
+                if v_tobool_not!=0 {
+                    section=4
+                    continue
+                } else {
+                    let v_pendingweapon=(arg_player+116u32)
+                    let v8=read32(v_pendingweapon)
+                    let v_cmp=flag(v8==10u32)
+                    if v_cmp!=0 {
+                        let v_health=(arg_player+32u32)
+                        let v12=read32(v_health)
+                        let v_tobool3_not=flag(v12==0u32)
+                        if v_tobool3_not!=0 {
+                            section=4
+                            continue
+                        } else {
+                            let v_refire=(arg_player+200u32)
+                            let v16=read32(v_refire)
+                            let v_inc=(v16+1u32)
+                            write32(v_refire,v_inc)
+                            let _=d_P_FireWeapon(arg_player)
+                            section=5
+                            continue
+                        }
+                    } else {
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_refire4=(arg_player+200u32)
+                write32(v_refire4,0u32)
+                let _=d_P_CheckAmmo(arg_player)
+                section=5
+                continue
+            }
+            5=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_CheckReload(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let _=d_P_CheckAmmo(arg_player)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_Lower(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_sy=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_sy=(arg_psp+12u32)
+                let v3=read32(v_sy)
+                let v_add=(v3+0x60000u32)
+                write32(v_sy,v_add)
+                let v_cmp=flag((v_add).to_i32()<(0x800000u32).to_i32())
+                if v_cmp!=0 {
+                    section=6
+                    continue
+                } else {
+                    let v_playerstate=(arg_player+4u32)
+                    let v9=read32(v_playerstate)
+                    let v_cmp2=flag(v9==1u32)
+                    if v_cmp2!=0 {
+                        write32(v_sy,0x800000u32)
+                        section=6
+                        continue
+                    } else {
+                        let v_health=(arg_player+32u32)
+                        let v15=read32(v_health)
+                        let v_tobool_not=flag(v15==0u32)
+                        if v_tobool_not!=0 {
+                            let _=d_P_SetPsprite(arg_player,0u32,0u32)
+                            section=6
+                            continue
+                        } else {
+                            let v_pendingweapon=(arg_player+116u32)
+                            let v21=read32(v_pendingweapon)
+                            let v_readyweapon=(arg_player+112u32)
+                            write32(v_readyweapon,v21)
+                            let _=d_P_BringUpWeapon(arg_player)
+                            section=6
+                            continue
+                        }
+                    }
+                }
+            }
+            6=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_Raise(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_sy=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_sy=(arg_psp+12u32)
+                let v3=read32(v_sy)
+                let v_sub=(v3+0xfffa0000u32)
+                write32(v_sy,v_sub)
+                let v_cmp=flag((v_sub).to_i32()>(0x200000u32).to_i32())
+                if v_cmp!=0 {
+                    section=2
+                    continue
+                } else {
+                    write32(v_sy,0x200000u32)
+                    let v_readyweapon=(arg_player+112u32)
+                    let v10=read32(v_readyweapon)
+                    let v_readystate=((g_weaponinfo+12u32)+v10*24u32)
+                    let v12=read32(v_readystate)
+                    let _=d_P_SetPsprite(arg_player,0u32,v12)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_GunFlash(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=read32(arg_player)
+    let _=d_P_SetMobjState(v2,155u32)
+    let v_readyweapon=(arg_player+112u32)
+    let v5=read32(v_readyweapon)
+    let v_flashstate=((g_weaponinfo+20u32)+v5*24u32)
+    let v7=read32(v_flashstate)
+    let _=d_P_SetPsprite(arg_player,1u32,v7)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_Punch(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_call=d_P_Random()
+                let v_rem=((v_call).to_i32()%(10u32).to_i32()).to_u32()
+                let v_add=(v_rem<<1u32)
+                let v_shl=(v_add+2u32)
+                let v_arrayidx=(arg_player+48u32)
+                let v7=read32(v_arrayidx)
+                let v_tobool_not=flag(v7==0u32)
+                let v_mul=(v_shl*10u32)
+                let v_spec_select=if v_tobool_not!=0 {v_shl}else{v_mul}
+                let v11=read32(arg_player)
+                let v_angle1=(v11+32u32)
+                let v13=read32(v_angle1)
+                let v_call2=d_P_Random()
+                let v_call3=d_P_Random()
+                let v_sub=(v_call2-v_call3)
+                let v_shl4=(v_sub<<18u32)
+                let v_add5=(v_shl4+v13)
+                let v19=read32(arg_player)
+                let v_call7=d_P_AimLineAttack(v19,v_add5,0x400000u32)
+                let v21=read32(arg_player)
+                let _=d_P_LineAttack(v21,v_add5,0x400000u32,v_call7,v_spec_select)
+                let v23=read32(g_linetarget)
+                let v_tobool9_not=flag(v23==0u32)
+                if v_tobool9_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let v26=read32(arg_player)
+                    let _=d_S_StartSound(v26,83u32)
+                    let v28=read32(arg_player)
+                    let v_x=(v28+12u32)
+                    let v30=read32(v_x)
+                    let v_y=(v28+16u32)
+                    let v32=read32(v_y)
+                    let v33=read32(g_linetarget)
+                    let v_x14=(v33+12u32)
+                    let v35=read32(v_x14)
+                    let v_y15=(v33+16u32)
+                    let v37=read32(v_y15)
+                    let v_call16=d_R_PointToAngle2(v30,v32,v35,v37)
+                    let v39=read32(arg_player)
+                    let v_angle18=(v39+32u32)
+                    write32(v_angle18,v_call16)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_Saw(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v20=0u32
+    let v_call14=0u32
+    let v_angle16=0u32
+    let v38=0u32
+    let v_sub17=0u32
+    let v_sub37_sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_call=d_P_Random()
+                let v_rem=((v_call).to_i32()%(10u32).to_i32()).to_u32()
+                let v_add=(v_rem<<1u32)
+                let v_mul=(v_add+2u32)
+                let v6=read32(arg_player)
+                let v_angle1=(v6+32u32)
+                let v8=read32(v_angle1)
+                let v_call2=d_P_Random()
+                let v_call3=d_P_Random()
+                let v_sub=(v_call2-v_call3)
+                let v_shl=(v_sub<<18u32)
+                let v_add4=(v_shl+v8)
+                let v14=read32(arg_player)
+                let v_call6=d_P_AimLineAttack(v14,v_add4,0x400001u32)
+                let v16=read32(arg_player)
+                let _=d_P_LineAttack(v16,v_add4,0x400001u32,v_call6,v_mul)
+                let v18=read32(g_linetarget)
+                let v_tobool_not=flag(v18==0u32)
+                v20=read32(arg_player)
+                if v_tobool_not!=0 {
+                    let _=d_S_StartSound(v20,12u32)
+                    section=10
+                    continue
+                } else {
+                    let _=d_S_StartSound(v20,13u32)
+                    let v25=read32(arg_player)
+                    let v_x=(v25+12u32)
+                    let v27=read32(v_x)
+                    let v_y=(v25+16u32)
+                    let v29=read32(v_y)
+                    let v30=read32(g_linetarget)
+                    let v_x12=(v30+12u32)
+                    let v32=read32(v_x12)
+                    let v_y13=(v30+16u32)
+                    let v34=read32(v_y13)
+                    v_call14=d_R_PointToAngle2(v27,v29,v32,v34)
+                    let v36=read32(arg_player)
+                    v_angle16=(v36+32u32)
+                    v38=read32(v_angle16)
+                    v_sub17=(v_call14-v38)
+                    let v_cmp=flag(v_sub17>0x80000000u32)
+                    if v_cmp!=0 {
+                        let v_cmp22=flag(v_sub17<0xfccccccdu32)
+                        if v_cmp22!=0 {
+                            let v_add24=(v_call14+0x30c30c3u32)
+                            let next_v_sub37_sink=v_add24
+                            v_sub37_sink=next_v_sub37_sink
+                            section=9
+                            continue
+                        } else {
+                            let v_sub29=(v38+0xfccccccdu32)
+                            let next_v_sub37_sink=v_sub29
+                            v_sub37_sink=next_v_sub37_sink
+                            section=9
+                            continue
+                        }
+                    } else {
+                        let v_cmp35=flag(v_sub17>0x3333333u32)
+                        if v_cmp35!=0 {
+                            let v_sub37=(v_call14+0xfcf3cf3du32)
+                            let next_v_sub37_sink=v_sub37
+                            v_sub37_sink=next_v_sub37_sink
+                            section=9
+                            continue
+                        } else {
+                            let v_add43=(v38+0x3333333u32)
+                            let next_v_sub37_sink=v_add43
+                            v_sub37_sink=next_v_sub37_sink
+                            section=9
+                            continue
+                        }
+                    }
+                }
+            }
+            9=>{
+                write32(v_angle16,v_sub37_sink)
+                let v56=read32(arg_player)
+                let v_flags=(v56+104u32)
+                let v58=read32(v_flags)
+                let v_or=(v58|128u32)
+                write32(v_flags,v_or)
+                section=10
+                continue
+            }
+            10=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_FireMissile(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_ammo=(arg_player+156u32)
+    let v_readyweapon=(arg_player+112u32)
+    let v4=read32(v_readyweapon)
+    let v_arrayidx=(g_weaponinfo+v4*24u32)
+    let v6=read32(v_arrayidx)
+    let v_arrayidx2=(v_ammo+v6*4u32)
+    let v8=read32(v_arrayidx2)
+    let v_dec=(v8+0xffffffffu32)
+    write32(v_arrayidx2,v_dec)
+    let v11=read32(arg_player)
+    let _=d_P_SpawnPlayerMissile(v11,33u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_FireBFG(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_ammo=(arg_player+156u32)
+    let v_readyweapon=(arg_player+112u32)
+    let v4=read32(v_readyweapon)
+    let v_arrayidx=(g_weaponinfo+v4*24u32)
+    let v6=read32(v_arrayidx)
+    let v_arrayidx2=(v_ammo+v6*4u32)
+    let v8=read32(v_arrayidx2)
+    let v_sub=(v8+0xffffffd8u32)
+    write32(v_arrayidx2,v_sub)
+    let v11=read32(arg_player)
+    let _=d_P_SpawnPlayerMissile(v11,35u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_FirePlasma(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_ammo=(arg_player+156u32)
+    let v_readyweapon=(arg_player+112u32)
+    let v4=read32(v_readyweapon)
+    let v_arrayidx=(g_weaponinfo+v4*24u32)
+    let v6=read32(v_arrayidx)
+    let v_arrayidx2=(v_ammo+v6*4u32)
+    let v8=read32(v_arrayidx2)
+    let v_dec=(v8+0xffffffffu32)
+    write32(v_arrayidx2,v_dec)
+    let v_flashstate=((g_weaponinfo+20u32)+v4*24u32)
+    let v12=read32(v_flashstate)
+    let v_call=d_P_Random()
+    let v_and=(v_call&1u32)
+    let v_add=(v_and+v12)
+    let _=d_P_SetPsprite(arg_player,1u32,v_add)
+    let v17=read32(arg_player)
+    let _=d_P_SpawnPlayerMissile(v17,34u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_P_BulletSlope(arg_mo:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_angle=(arg_mo+32u32)
+                v2=read32(v_angle)
+                let v_call=d_P_AimLineAttack(arg_mo,v2,0x4000000u32)
+                write32(g_bulletslope,v_call)
+                let v5=read32(g_linetarget)
+                let v_tobool_not=flag(v5==0u32)
+                if v_tobool_not!=0 {
+                    let v_add=(v2+0x4000000u32)
+                    let v_call1=d_P_AimLineAttack(arg_mo,v_add,0x4000000u32)
+                    write32(g_bulletslope,v_call1)
+                    let v11=read32(g_linetarget)
+                    let v_tobool2_not=flag(v11==0u32)
+                    if v_tobool2_not!=0 {
+                        let v_sub=(v2+0xfc000000u32)
+                        let v_call4=d_P_AimLineAttack(arg_mo,v_sub,0x4000000u32)
+                        write32(g_bulletslope,v_call4)
+                        section=3
+                        continue
+                    } else {
+                        section=3
+                        continue
+                    }
+                } else {
+                    section=3
+                    continue
+                }
+            }
+            3=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_GunShot(arg_mo:u32,arg_accurate:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_call=0u32
+    let v4=0u32
+    let v_angle_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_call=d_P_Random()
+                let v_angle1=(arg_mo+32u32)
+                v4=read32(v_angle1)
+                let v_tobool_not=flag(arg_accurate==0u32)
+                if v_tobool_not!=0 {
+                    let v_call2=d_P_Random()
+                    let v_call3=d_P_Random()
+                    let v_sub=(v_call2-v_call3)
+                    let v_shl=(v_sub<<18u32)
+                    let v_add4=(v_shl+v4)
+                    let next_v_angle_0=v_add4
+                    v_angle_0=next_v_angle_0
+                    section=2
+                    continue
+                } else {
+                    let next_v_angle_0=v4
+                    v_angle_0=next_v_angle_0
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                let v_rem=((v_call).to_i32()%(3u32).to_i32()).to_u32()
+                let v15=(v_rem*5u32)
+                let v_mul=(v15+5u32)
+                let v17=read32(g_bulletslope)
+                let _=d_P_LineAttack(arg_mo,v_angle_0,0x8000000u32,v17,v_mul)
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_FirePistol(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=read32(arg_player)
+    let _=d_S_StartSound(v2,1u32)
+    let v4=read32(arg_player)
+    let _=d_P_SetMobjState(v4,155u32)
+    let v_ammo=(arg_player+156u32)
+    let v_readyweapon=(arg_player+112u32)
+    let v8=read32(v_readyweapon)
+    let v_arrayidx=(g_weaponinfo+v8*24u32)
+    let v10=read32(v_arrayidx)
+    let v_arrayidx3=(v_ammo+v10*4u32)
+    let v12=read32(v_arrayidx3)
+    let v_dec=(v12+0xffffffffu32)
+    write32(v_arrayidx3,v_dec)
+    let v_flashstate=((g_weaponinfo+20u32)+v8*24u32)
+    let v16=read32(v_flashstate)
+    let _=d_P_SetPsprite(arg_player,1u32,v16)
+    let v18=read32(arg_player)
+    let _=d_P_BulletSlope(v18)
+    let v20=read32(arg_player)
+    let v_refire=(arg_player+200u32)
+    let v22=read32(v_refire)
+    let v_tobool_not=flag(v22==0u32)
+    let v_lnot_ext=v_tobool_not
+    let _=d_P_GunShot(v20,v_lnot_ext)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_FireShotgun(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v2=read32(arg_player)
+                let _=d_S_StartSound(v2,2u32)
+                let v4=read32(arg_player)
+                let _=d_P_SetMobjState(v4,155u32)
+                let v_ammo=(arg_player+156u32)
+                let v_readyweapon=(arg_player+112u32)
+                let v8=read32(v_readyweapon)
+                let v_arrayidx=(g_weaponinfo+v8*24u32)
+                let v10=read32(v_arrayidx)
+                let v_arrayidx3=(v_ammo+v10*4u32)
+                let v12=read32(v_arrayidx3)
+                let v_dec=(v12+0xffffffffu32)
+                write32(v_arrayidx3,v_dec)
+                let v_flashstate=((g_weaponinfo+20u32)+v8*24u32)
+                let v16=read32(v_flashstate)
+                let _=d_P_SetPsprite(arg_player,1u32,v16)
+                let v18=read32(arg_player)
+                let _=d_P_BulletSlope(v18)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==7u32)
+                if v_exitcond_not!=0 {
+                    return 0u32
+                } else {
+                    let v24=read32(arg_player)
+                    let _=d_P_GunShot(v24,0u32)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    v_i_0=next_v_i_0
+                    section=1
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_FireShotgun2(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v2=read32(arg_player)
+                let _=d_S_StartSound(v2,4u32)
+                let v4=read32(arg_player)
+                let _=d_P_SetMobjState(v4,155u32)
+                let v_ammo=(arg_player+156u32)
+                let v_readyweapon=(arg_player+112u32)
+                let v8=read32(v_readyweapon)
+                let v_arrayidx=(g_weaponinfo+v8*24u32)
+                let v10=read32(v_arrayidx)
+                let v_arrayidx3=(v_ammo+v10*4u32)
+                let v12=read32(v_arrayidx3)
+                let v_sub=(v12+0xfffffffeu32)
+                write32(v_arrayidx3,v_sub)
+                let v_flashstate=((g_weaponinfo+20u32)+v8*24u32)
+                let v16=read32(v_flashstate)
+                let _=d_P_SetPsprite(arg_player,1u32,v16)
+                let v18=read32(arg_player)
+                let _=d_P_BulletSlope(v18)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==20u32)
+                if v_exitcond_not!=0 {
+                    return 0u32
+                } else {
+                    let v_call7=d_P_Random()
+                    let v_rem=((v_call7).to_i32()%(3u32).to_i32()).to_u32()
+                    let v26=(v_rem*5u32)
+                    let v_mul=(v26+5u32)
+                    let v28=read32(arg_player)
+                    let v_angle9=(v28+32u32)
+                    let v30=read32(v_angle9)
+                    let v_call10=d_P_Random()
+                    let v_call11=d_P_Random()
+                    let v_sub12=(v_call10-v_call11)
+                    let v_shl=(v_sub12<<19u32)
+                    let v_add13=(v_shl+v30)
+                    let v36=read32(arg_player)
+                    let v37=read32(g_bulletslope)
+                    let v_call15=d_P_Random()
+                    let v_call16=d_P_Random()
+                    let v_sub17=(v_call15-v_call16)
+                    let v_shl18=(v_sub17<<5u32)
+                    let v_add19=(v_shl18+v37)
+                    let _=d_P_LineAttack(v36,v_add13,0x8000000u32,v_add19,v_mul)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    v_i_0=next_v_i_0
+                    section=1
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_FireCGun(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_ammo=0u32
+    let v_readyweapon=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v2=read32(arg_player)
+                let _=d_S_StartSound(v2,1u32)
+                v_ammo=(arg_player+156u32)
+                v_readyweapon=(arg_player+112u32)
+                let v6=read32(v_readyweapon)
+                let v_arrayidx=(g_weaponinfo+v6*24u32)
+                let v8=read32(v_arrayidx)
+                let v_arrayidx2=(v_ammo+v8*4u32)
+                let v10=read32(v_arrayidx2)
+                let v_tobool_not=flag(v10==0u32)
+                if v_tobool_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let v13=read32(arg_player)
+                    let _=d_P_SetMobjState(v13,155u32)
+                    let v15=read32(v_readyweapon)
+                    let v_arrayidx6=(g_weaponinfo+v15*24u32)
+                    let v17=read32(v_arrayidx6)
+                    let v_arrayidx8=(v_ammo+v17*4u32)
+                    let v19=read32(v_arrayidx8)
+                    let v_dec=(v19+0xffffffffu32)
+                    write32(v_arrayidx8,v_dec)
+                    let v_flashstate=((g_weaponinfo+20u32)+v15*24u32)
+                    let v23=read32(v_flashstate)
+                    let v24=read32(arg_psp)
+                    let v_add_ptr=(v24+v23*28u32)
+                    let v_sub_ptr_lhs_cast=v_add_ptr
+                    let v_sub_ptr_sub=(v_sub_ptr_lhs_cast-0x18bf90u32)
+                    let v_sub_ptr_div=((v_sub_ptr_sub).to_i32()/(28u32).to_i32()).to_u32()
+                    let _=d_P_SetPsprite(arg_player,1u32,v_sub_ptr_div)
+                    let v30=read32(arg_player)
+                    let _=d_P_BulletSlope(v30)
+                    let v32=read32(arg_player)
+                    let v_refire=(arg_player+200u32)
+                    let v34=read32(v_refire)
+                    let v_tobool13_not=flag(v34==0u32)
+                    let v_lnot_ext=v_tobool13_not
+                    let _=d_P_GunShot(v32,v_lnot_ext)
+                    section=2
+                    continue
+                }
+            }
+            2=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_Light0(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_extralight=(arg_player+232u32)
+    write32(v_extralight,0u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_Light1(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_extralight=(arg_player+232u32)
+    write32(v_extralight,1u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_Light2(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_extralight=(arg_player+232u32)
+    write32(v_extralight,2u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_A_BFGSpray(arg_mo:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_angle=0u32
+    let v_target=0u32
+    let v_i_0=0u32
+    let v13=0u32
+    let v_j_0=0u32
+    let v_damage_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_angle=(arg_mo+32u32)
+                v_target=(arg_mo+120u32)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond21_not=flag(v_i_0==40u32)
+                if v_exitcond21_not!=0 {
+                    return 0u32
+                } else {
+                    let v7=read32(v_angle)
+                    let v_mul=(v_i_0*0x1999999u32)
+                    let v_sub=(v_mul+0xe0000000u32)
+                    let v_add=(v_sub+v7)
+                    let v11=read32(v_target)
+                    let _=d_P_AimLineAttack(v11,v_add,0x4000000u32)
+                    v13=read32(g_linetarget)
+                    let v_tobool_not=flag(v13==0u32)
+                    if v_tobool_not!=0 {
+                        section=7
+                        continue
+                    } else {
+                        let v_x=(v13+12u32)
+                        let v17=read32(v_x)
+                        let v_y=(v13+16u32)
+                        let v19=read32(v_y)
+                        let v_z=(v13+20u32)
+                        let v21=read32(v_z)
+                        let v_height=(v13+68u32)
+                        let v23=read32(v_height)
+                        let v_shr=((v23).to_i32()>>(2u32).to_i32()).to_u32()
+                        let v_add1=(v_shr+v21)
+                        let _=d_P_SpawnMobj(v17,v19,v_add1,42u32)
+                        let next_v_j_0=0u32
+                        let next_v_damage_0=0u32
+                        v_j_0=next_v_j_0
+                        v_damage_0=next_v_damage_0
+                        section=4
+                        continue
+                    }
+                }
+            }
+            4=>{
+                let v_exitcond_not=flag(v_j_0==15u32)
+                if v_exitcond_not!=0 {
+                    let v38=read32(g_linetarget)
+                    let v39=read32(v_target)
+                    let _=d_P_DamageMobj(v38,v39,v39,v_damage_0)
+                    section=7
+                    continue
+                } else {
+                    let v_call6=d_P_Random()
+                    let v_and=(v_call6&7u32)
+                    let v_add7=(v_damage_0+1u32)
+                    let v_add8=(v_add7+v_and)
+                    let v_inc=(v_j_0+1u32)
+                    let next_v_j_0=v_inc
+                    let next_v_damage_0=v_add8
+                    v_j_0=next_v_j_0
+                    v_damage_0=next_v_damage_0
+                    section=4
+                    continue
+                }
+            }
+            7=>{
+                let v_inc12=(v_i_0+1u32)
+                let next_v_i_0=v_inc12
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_A_BFGsound(arg_player:u32,arg_psp:u32)->u32 needs {Bus,std.Unsafe} {
+    let v2=read32(arg_player)
+    let _=d_S_StartSound(v2,9u32)
+    return 0u32
+}
+
+@overflow(wrap)
+fn d_P_SetupPsprites(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_psprites=0u32
+    let v_i_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_psprites=(arg_player+244u32)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==2u32)
+                if v_exitcond_not!=0 {
+                    let v_readyweapon=(arg_player+112u32)
+                    let v11=read32(v_readyweapon)
+                    let v_pendingweapon=(arg_player+116u32)
+                    write32(v_pendingweapon,v11)
+                    let _=d_P_BringUpWeapon(arg_player)
+                    return 0u32
+                } else {
+                    let v_arrayidx=(v_psprites+v_i_0*16u32)
+                    write32(v_arrayidx,0u32)
+                    let v_inc=(v_i_0+1u32)
+                    let next_v_i_0=v_inc
+                    v_i_0=next_v_i_0
+                    section=1
+                    continue
+                }
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_MovePsprites(arg_player:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_psp_0=0u32
+    let v_i_0=0u32
+    let v7=0u32
+    let v_tics=0u32
+    let v11=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_psprites=(arg_player+244u32)
+                let next_v_psp_0=v_psprites
+                let next_v_i_0=0u32
+                v_psp_0=next_v_psp_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==2u32)
+                if v_exitcond_not!=0 {
+                    let v_sx=(arg_player+252u32)
+                    let v26=read32(v_sx)
+                    let v_sx15=(arg_player+268u32)
+                    write32(v_sx15,v26)
+                    let v_sy=(arg_player+256u32)
+                    let v30=read32(v_sy)
+                    let v_sy20=(arg_player+272u32)
+                    write32(v_sy20,v30)
+                    return 0u32
+                } else {
+                    v7=read32(v_psp_0)
+                    let v_tobool_not=flag(v7==0u32)
+                    if v_tobool_not!=0 {
+                        section=6
+                        continue
+                    } else {
+                        v_tics=(v_psp_0+4u32)
+                        v11=read32(v_tics)
+                        let v_cmp2_not=flag(v11==0xffffffffu32)
+                        if v_cmp2_not!=0 {
+                            section=6
+                            continue
+                        } else {
+                            let v_dec=(v11+0xffffffffu32)
+                            write32(v_tics,v_dec)
+                            let v_tobool6_not=flag(v_dec==0u32)
+                            if v_tobool6_not!=0 {
+                                let v_nextstate=(v7+16u32)
+                                let v19=read32(v_nextstate)
+                                let _=d_P_SetPsprite(arg_player,v_i_0,v19)
+                                section=6
+                                continue
+                            } else {
+                                section=6
+                                continue
+                            }
+                        }
+                    }
+                }
+            }
+            6=>{
+                let v_inc=(v_i_0+1u32)
+                let v_incdec_ptr=(v_psp_0+16u32)
+                let next_v_psp_0=v_incdec_ptr
+                let next_v_i_0=v_inc
+                v_psp_0=next_v_psp_0
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

@@ -1,0 +1,316 @@
+namespace machine
+
+// All sound is mixed here at 48 kHz. The wave device only drains PCM.
+// A cartridge may request a sound by number, never by host address.
+@derive(Copy)
+struct Voice {
+    at:u64=0, end:u64=0, step:u64=0, gain:i64=0,
+    wad:bool=false, tag:u32=0, delay:u64=0,
+    age:u64=0, release:u64=0, pan:i64=0
+}
+struct Mixer {
+    bank:Vec<u8>=[], voices:[Voice;20]=[Voice{};20], next:u64=0,
+    room:u64=0,level:i64=0, target:i64=0, quiet:bool=false,
+    device:u64=0, pool:u64=0, block:u64=0, submitted:u64=0,
+    last_game:u64=999, last_view:u64=999, last_menu:u64=0, running:bool=false,
+    last_score:u32=0, last_impact:u32=0, last_note:u64=0, last_y:u32=0, last_x:u32=0,
+    last_aux:u32=0, last_angle:u32=0, last_frame:u64=0, steps:u64=0,
+    pos_x:u32=0, pos_y:u32=0, last_keys:u32=0, bell_wait:u64=0,
+    peak:i64=29800, drum:u64=0, prev:u64=0, count:u64=0, mute_level:i64=256
+}
+fn read_bank(mut mix:Mixer) needs {std.sys.Fs} {
+    let bank=try {std.sys.Fs.read("assets/press.pcm")?} catch {std.sys.IoError {..}=>return}
+    if bank.len()==9676800 {mix.bank=move bank}
+}
+fn play_sample(mut mix:Mixer,v:Voice) {
+    // Prefer unused slots so a long tail survives a burst of short transients.
+    // Drop the quietest active voice only if every slot is occupied.
+    let best=mix.next
+    for i in 0..20u64 {
+        let k=(mix.next+i)%20
+        let old=mix.voices[k]
+        if old.step==0 {best=k;break}
+        if old.gain<mix.voices[best].gain {best=k}
+    }
+    mix.next=best
+    mix.voices[mix.next]=v
+    mix.next=(mix.next+1)%20
+    mix.count+=1
+}
+// Sample boundaries in milliseconds within the single interleaved asset.
+fn cue(mut mix:Mixer,id:u32,level:i64,pitch:u64) {
+    let a=match id {
+        0=>0u64,1=>24400,2=>26398,3=>28448,4=>29086,5=>32395,6=>34388,7=>36399,
+        8=>38400,9=>40398,10=>42390,11=>44378,12=>46400,_=>48380
+    }
+    let n=match id {
+        0=>6400u64,1=>210,2=>420,3=>590,4=>520,5=>950,6=>690,7=>920,
+        8=>800,9=>1190,10=>1280,11=>1010,12=>1470,_=>2020
+    }
+    if (a+n)*192>mix.bank.len() {return}
+    play_sample(mut mix,Voice{at:a*48*65536,end:(a+n)*48,step:pitch,gain:level,tag:id})
+}
+fn game_sample(mut mix:Mixer,m:Computer,id:u32) {
+    if id==0 || id>108 {return}
+    // Several monsters may request the same cue during one guest tick.
+    // Keep one attack instead of summing identical, phase-locked samples.
+    for ch in mix.voices {
+        if ch.wad && ch.step!=0 && ch.tag==100+id && ch.age==0 && ch.release==0 {return}
+    }
+    let name=effect_name(if id==86 {1u32}else{id})
+    if name.len()<3 || m.ram.len()!=MEM_SIZE {return}
+    let hash=0u64
+    for j in 0..8u64 {hash=(hash*33+if j<name.len() {name.byte(j).to_u64()}else{0})&4095}
+    let link=m.heads[hash].to_u64()
+    while link>0 && link<=40000 {
+        let addr=DIRECTORY+(link-1)*20
+        let same=true
+        for j in 0..8u64 {
+            if m.ram[addr+j]!=(if j<name.len() {name.byte(j)}else{0u8}) {same=false;break}
+        }
+        if same {
+            let p=rd32(m.ram,addr+12).to_u64()
+            let n=rd32(m.ram,addr+16).to_u64()
+            if n<9 || p+n>m.wad.len() || m.wad[p]!=3 || m.wad[p+1]!=0 {return}
+            let rate=rd32(m.wad,p).to_u64()/65536
+            let len=rd32(m.wad,p+4).to_u64()
+            if len<1 || len>n-8 || rate<4000 || rate>48000 {return}
+            play_sample(mut mix,Voice{at:(p+8)*65536,end:p+8+len,step:rate*65536/48000,
+                gain:if id<=11 {164}else if id==22 {65}else{108},wad:true,tag:100+id})
+            return
+        }
+        let prev=rd32(m.ram,addr+8).to_u64()
+        if prev>=link {break}
+        link=prev
+    }
+    // The original test range contains no id Software sounds.
+    if id==1 || id==2 {cue(mut mix,8,194,65536)}
+    if id==82 || id==14 || id==15 {cue(mut mix,9,200,49800)}
+}
+fn pcm16(data:[u8],i:u64)->i64 {
+    let raw=data[i].to_i64()+data[i+1].to_i64()*256
+    if raw>32767 {raw-65536}else{raw}
+}
+fn pack16(mut data:[u8],i:u64,value:i64) {
+    let x=if value>32767 {32767i64}else if value< -32767 {-32767i64}else{value}
+    data[i]=x.to_u8()
+    data[i+1]=(x>>8i64).to_u8()
+}
+fn room_channel(bank:[u8],f:u64,channel:u64)->i64 {
+    let a=pcm16(bank,(307200+f)*4+channel)
+    if f<816000 {return a}
+    let b=pcm16(bank,(307200+f-816000)*4+channel)
+    a+(b-a)*(f-816000).to_i64()/48000
+}
+// Both channels share one limiter envelope. Catch overshoots on the
+// current sample and restore headroom gradually over the following 65 ms.
+fn limit_peak(previous:i64,l:i64,r:i64)->i64 {
+    let a=if l<0 {-l}else{l}
+    let b=if r<0 {-r}else{r}
+    let p=if a>b {a}else{b}
+    let decay=if previous<=29800 {29800i64}else{previous-1-(previous-29800)/3072}
+    if p>decay {p}else{decay}
+}
+fn read_interp(data:[u8],p:u64,last:u64,f:i64)->i64 {
+    let a=pcm16(data,p)
+    if f==0 || p+4>=last {return a}
+    a+(pcm16(data,p+4)-a)*f/65536
+}
+fn mix_block(mut mix:Mixer,wad:[u8],mut dst:[u8],n:u64) {
+    let left=[0i64;1024]
+    let right=[0i64;1024]
+    for k in 0..20u64 {
+        let ch=mix.voices[k]
+        if ch.step==0 {continue}
+        let bound=if ch.wad {wad.len()}else{mix.bank.len()/4}
+        if ch.end>bound || ch.step>8*65536 || ch.gain<0 || ch.gain>4096 || ch.pan< -256 || ch.pan>256 {
+            mix.voices[k].step=0
+            continue
+        }
+        let attack=if ch.wad {72u64}else{24u64}
+        let tail=if ch.wad {32u64}else{400u64}
+        let lg=if ch.pan>0 {256-ch.pan}else{256i64}
+        let rg=if ch.pan<0 {256+ch.pan}else{256i64}
+        for j in 0..n {
+            if ch.delay>0 {ch.delay-=1;continue}
+            let p=ch.at/65536
+            if p>=ch.end {ch.step=0;break}
+            let f=(ch.at%65536).to_i64()
+            let gain=ch.gain
+            if ch.age<attack {gain=gain*ch.age.to_i64()/attack.to_i64()}
+            if ch.end-p<tail {gain=gain*(ch.end-p).to_i64()/tail.to_i64()}
+            if ch.release>0 {
+                gain=gain*ch.release.to_i64()/240
+                ch.release-=1
+                if ch.release==0 {ch.step=0;break}
+            }
+            if ch.wad {
+                let l=wad[p].to_i64()-128
+                let r=if p+1<ch.end {wad[p+1].to_i64()-128}else{l}
+                let wave=(l*65536+(r-l)*f)*gain/65536
+                left[j]+=wave
+                right[j]+=wave
+            }else{
+                left[j]+=read_interp(mix.bank,p*4,ch.end*4,f)*gain*lg/65536
+                right[j]+=read_interp(mix.bank,p*4+2,ch.end*4,f)*gain*rg/65536
+            }
+            ch.at+=ch.step
+            ch.age+=1
+        }
+        mix.voices[k]=ch
+    }
+    for j in 0..n {
+        if mix.level<mix.target*64 {mix.level+=1}else if mix.level>mix.target*64 {mix.level-=1}
+        if mix.quiet && mix.mute_level>0 {mix.mute_level-=1}
+        if !mix.quiet && mix.mute_level<256 {mix.mute_level+=1}
+        if mix.room>=864000 {mix.room=48000}
+        if mix.bank.len()>=4684800 && mix.level>0 {
+            left[j]+=room_channel(mix.bank,mix.room,0)*mix.level/16384
+            right[j]+=room_channel(mix.bank,mix.room,2)*mix.level/16384
+        }
+        mix.room+=1
+        mix.peak=limit_peak(mix.peak,left[j],right[j])
+        pack16(mut dst,4*j,left[j]*29800*mix.mute_level/(256*mix.peak))
+        pack16(mut dst,4*j+2,right[j]*29800*mix.mute_level/(256*mix.peak))
+    }
+}
+fn mix_audio(mut mix:Mixer,wad:[u8],mut dst:[u8],n:u64) {
+    let frames=if n>dst.len()/4 {dst.len()/4}else{n}
+    mix.bell_wait=if mix.bell_wait>frames {mix.bell_wait-frames}else{0}
+    let off=0u64
+    while off<frames {
+        let len=if frames-off>1024 {1024u64}else{frames-off}
+        mix_block(mut mix,wad,mut dst[off*4..(off+len)*4],len)
+        off+=len
+    }
+}
+fn silence(mut mix:Mixer) {
+    // Five milliseconds of release prevents clicks on abrupt skips.
+    for k in 0..20u64 {
+        if mix.voices[k].age==0 {mix.voices[k].step=0}
+        else if mix.voices[k].step!=0 && mix.voices[k].release==0 {mix.voices[k].release=240}
+    }
+}
+// The guest updates the Board during a slice. Read only a fully presented
+// frame. A paused display must not retrigger sounds at the host refresh rate.
+fn screen_cue(mut mix:Mixer,id:u32,gain:i64,pitch:u64,x:u32) {
+    let count=mix.count
+    cue(mut mix,id,gain,pitch)
+    if count!=mix.count {
+        let pos=if x>319 {319i64}else{x.to_i64()}
+        mix.voices[(mix.next+19)%20].pan=(pos-160)*3/8
+    }
+}
+fn arcade_audio(mut mix:Mixer,s:State,init:bool) {
+    let frame=s.big.frames
+    if !init && mix.last_frame==frame {return}
+    let score=rd32(s.big.ram,IO+12)
+    let x=rd32(s.big.ram,IO+16)
+    let y=rd32(s.big.ram,IO+20)
+    let dx=rd32(s.big.ram,IO+24)
+    let dy=rd32(s.big.ram,IO+28)
+    let angle=rd32(s.big.ram,IO+32)
+    let status=rd32(s.big.ram,IO+36)
+    let aux=rd32(s.big.ram,IO+60)
+    if init || frame<=mix.last_frame {
+        mix.steps=0
+    }else if status!=0 && status!=mix.last_impact {
+        if status==2 {cue(mut mix,5,170,60800)}else{cue(mut mix,9,143,54100)}
+    }else if status==0 {
+        if s.cart==7 && (x!=mix.pos_x || y!=mix.pos_y) {
+            // One footfall per stride, independent of the frame clock.
+            mix.steps+=1
+            if mix.steps%18==1 {
+                let side=if mix.steps%36==1 {95u32}else{225u32}
+                screen_cue(mut mix,4,61,if side==95 {46300}else{48500},side)
+            }
+        }else if s.cart==8 && score>mix.last_score {
+            screen_cue(mut mix,5,157,63200+(score.to_u64()%6)*2800,mix.pos_x)
+        }else if s.cart==9 {
+            if score>mix.last_score {screen_cue(mut mix,5,138,64600+(score.to_u64()%6)*2400,x)}
+            else if mix.last_x!=dx || mix.last_y!=dy || mix.last_aux!=aux {
+                screen_cue(mut mix,6,122,if y>=160 {57100}else{72500},x)
+            }
+        }else if s.cart==10 {
+            if aux!=mix.last_aux {screen_cue(mut mix,2,89,if aux==1 {64100}else{79000},x)}
+            if angle!=mix.last_angle {screen_cue(mut mix,1,158,51300+angle.to_u64()*5800,x)}
+            if (rd32(s.big.ram,IO+40)&64)!=0 && (mix.last_keys&64)==0 {cue(mut mix,11,104,78500)}
+        }else if s.cart==13 {
+            // Nova counts launches even if the bolt hits on its first frame.
+            if aux>mix.last_aux {screen_cue(mut mix,7,145,68200+(aux.to_u64()%3)*1300,x)}
+            if score>mix.last_score {screen_cue(mut mix,9,135,82700,x)}
+        }else if s.cart==14 {
+            let center=16+(x%36)*8
+            if score>mix.last_score {screen_cue(mut mix,5,162,69500,center)}
+            else if dx!=mix.last_x || dy!=mix.last_y {screen_cue(mut mix,1,102,if dx==0 {59800}else{71500},center)}
+        }
+    }
+    mix.last_frame=frame
+    mix.last_score=score;mix.last_x=dx;mix.last_y=dy;mix.last_impact=status
+    mix.last_angle=angle;mix.last_aux=aux;mix.pos_x=x;mix.pos_y=y
+    mix.last_keys=rd32(s.big.ram,IO+40)
+}
+fn scene_audio(mut mix:Mixer,mut s:State,intro:bool) {
+    let switched=mix.last_game!=s.cart
+    let start=mix.last_game==999
+    mix.target=if intro {48}else if s.view==4 {51}else if !s.running {65}else if s.view==0 {142}else{109}
+    if !intro && !start {
+        if switched {silence(mut mix);cue(mut mix,10,155,65536)}
+        else if mix.last_view!=s.view {cue(mut mix,11,116,if s.view==4 {65600}else{52300})}
+        else if mix.last_menu!=s.menu {cue(mut mix,2,114,if s.menu==0 {80000}else{60400})}
+        else if mix.running!=s.running {cue(mut mix,3,120,if s.running {74200}else{57400})}
+        else if s.strike<0.06 && s.cpu.ticks!=mix.prev {cue(mut mix,4,127,62000)}
+        else if !s.running && mix.drum!=s.cpu.a {cue(mut mix,2,188,66600)}
+        if s.cart<7 && s.cpu.video.chimes>mix.last_note && mix.bell_wait==0 {
+            cue(mut mix,5,121,40000+s.cpu.video.tone*280)
+            mix.bell_wait=2400
+        }
+    }
+    if s.cart>=7 && s.cart!=11 && s.cart!=12 && s.big.ram.len()==MEM_SIZE {
+        arcade_audio(mut mix,s,intro || switched)
+    }
+    if !intro && s.cart==12 && s.big.sfx_count<=16 {
+        for i in 0..s.big.sfx_count {game_sample(mut mix,s.big,s.big.sfx[i])}
+    }
+    s.big.sfx_count=0
+    mix.last_note=s.cpu.video.chimes
+    mix.drum=s.cpu.a;mix.prev=s.cpu.ticks
+    mix.last_game=s.cart;mix.last_view=s.view;mix.last_menu=s.menu;mix.running=s.running
+}
+test "signed mixer samples clip and round trip" {
+    let sample=[0u8;4]
+    pack16(mut sample,0,-80000)
+    pack16(mut sample,2,12345)
+    assert pcm16(sample,0)== -32767 && pcm16(sample,2)==12345
+}
+test "linked limiter catches both polarities and recovers gradually" {
+    let peak=limit_peak(29800,60000,-120000)
+    assert peak==120000 && limit_peak(29800,-45000,5000)==45000
+    let next=limit_peak(peak,0,0)
+    assert next<peak && next>29800 && limit_peak(29800,0,0)==29800
+}
+test "fragmented mixer bounds output and wraps room at the crossfade" {
+    let mix=Mixer{quiet:true,room:863998}
+    let data=[1u8;4130]
+    let wad:Vec<u8>=[]
+    mix_audio(mut mix,wad,mut data,2000)
+    assert mix.room==49030 && mix.mute_level==0
+    assert data[0]==0 && data[4127]==0 && data[4128]==1
+}
+test "invalid sample ranges are dropped before reading" {
+    let mix=Mixer{}
+    let data=[1u8;4]
+    let wad:Vec<u8>=[]
+    mix.voices[0]=Voice{step:65536,end:500,gain:100,wad:true}
+    mix.voices[1]=Voice{step:65536,end:22,gain:100}
+    mix_audio(mut mix,wad,mut data,1)
+    assert mix.voices[0].step==0 && mix.voices[1].step==0 && data[0]==0
+}
+test "switching scenes fades live voices and cancels pending ones" {
+    let mix=Mixer{}
+    mix.voices[0]=Voice{step:65536,age:200}
+    mix.voices[1]=Voice{step:65536,delay:400}
+    silence(mut mix)
+    assert mix.voices[0].release==240 && mix.voices[1].step==0
+}
+

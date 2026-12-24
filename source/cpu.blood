@@ -1,0 +1,195 @@
+namespace machine
+
+// BM-8 is a single-cycle accumulator computer. Each word is opcode + operand.
+// The bus, register, program counter and RAM cells are eight bits wide.
+struct Cpu {
+    rom:[u8;512]=[0u8;512], ram:[u8;256]=[0u8;256],
+    sign:[u8;13]=[32u8;13], pc:u64=0, a:u64=0, ticks:u64=0,
+    carry:bool=false, stopped:bool=false, old:u64=0, last:u64=0,
+    port:u64=0, addr:u64=0, video:Display=Display{}
+}
+fn bit(v:u64,i:u64) -> bool { (v >> i) % 2 == 1 }
+fn flip(n:u64,i:u64) -> u64 { n ^ (1u64 << i) }
+fn emit(mut c:Cpu,at:u64,op:u64,v:u64) {
+    c.rom[at*2]=op.to_u8()
+    c.rom[at*2+1]=v.to_u8()
+}
+fn reset_cpu(mut c:Cpu) {
+    c.video=Display{}
+    c.ram=[0u8;256]
+    c.sign=[32u8;13]
+    c.pc=0
+    c.a=0
+    c.old=0
+    c.last=0
+    c.addr=0
+    c.ticks=0
+    c.port=0
+    c.carry=false
+    c.stopped=false
+}
+fn mnemonic(n:u64) -> str {
+    match n {
+        0=>"LDI",1=>"LDA",2=>"STA",3=>"ADD",
+        4=>"ADC",5=>"SUB",6=>"ADI",7=>"XOR",
+        8=>"AND",9=>"OR",10=>"JMP",11=>"JNZ",
+        12=>"JC",13=>"OUT",14=>"ROL",16=>"IN",_=>"HLT"
+    }
+}
+fn operation(n:u64) -> str {
+    match n {
+        0=>"Load literal",1=>"Load RAM",2=>"Store to RAM",3=>"Add RAM",
+        4=>"Add RAM and carry",5=>"Subtract RAM",6=>"Add literal",7=>"XOR literal",
+        8=>"AND literal",9=>"OR literal",10=>"Jump",11=>"Jump if nonzero",
+        12=>"Jump if carry",13=>"Write output port",14=>"Rotate left one bit",16=>"Read input port",_=>"Halt"
+    }
+}
+fn alu(mut c:Cpu,value:u64) {
+    c.carry=value>255
+    c.a=value%256
+}
+fn tick(mut c:Cpu) {
+    if c.stopped {return}
+    c.last=c.pc
+    c.old=c.a
+    let op=c.rom[2*c.pc].to_u64()
+    let d=c.rom[2*c.pc+1].to_u64()
+    c.addr=d
+    let m=c.ram[d].to_u64()
+    c.pc=(c.pc+1)%256
+    c.ticks+=1
+    match op {
+        0=>{c.a=d}
+        1=>{c.a=m}
+        2=>{c.ram[d]=c.a.to_u8()}
+        3=>alu(mut c,c.a+m)
+        4=>{
+            let v=c.a+m+(if c.carry {1u64} else {0u64})
+            alu(mut c,v)
+        }
+        5=>alu(mut c,c.a+256-m)
+        6=>alu(mut c,c.a+d)
+        7=>{c.a=c.a^d}
+        8=>{c.a=c.a&d}
+        9=>{c.a=c.a|d}
+        10=>{c.pc=d}
+        11=>{if c.a!=0 {c.pc=d}}
+        12=>{if c.carry {c.pc=d}}
+        13=>{
+            if d<13 {c.sign[d]=c.a.to_u8()}
+            if d==13 {c.port=c.a}
+            if d>=16 {video_out(mut c.video,d,c.a)}
+        }
+        14=>{
+            let v=c.a*2+c.a/128
+            alu(mut c,v)
+        }
+        16=>{c.a=match d {
+            0=>c.video.keyboard
+            1=>(39.0+38.0*sin(c.a.to_f64()*0.0245436926)).to_u64()
+            2=>{c.video.random=(c.video.random*25173+13849)%65536;c.video.random/256}
+            _=>0
+        }}
+        _=>{c.stopped=true}
+    }
+    c.video.trace[c.video.cursor]=c.a.to_u8()
+    c.video.cursor=(c.video.cursor+1)%112
+}
+fn result_word(c:Cpu) -> u64 { c.ram[1].to_u64()*256+c.ram[0].to_u64() }
+fn program_name(n:u64) -> str {
+    match n {
+        0=>"Awakening",1=>"Multiply",2=>"Fibonacci",3=>"Bit sweep",4=>"Counter",6=>"Light loom",7=>"Vault Run",8=>"Bit Catch",9=>"Reactor",10=>"Afterglow",11=>"Cartridge",12=>"DOOM",13=>"Nova",14=>"Coil",_=>"Custom ROM"
+    }
+}
+fn load_program(mut c:Cpu,n:u64) {
+    reset_cpu(mut c)
+    for i in 0..256u64 { emit(mut c,i,15,0) }
+    let title="BLOOD MACHINE"
+    if n==0 {
+        // The title is the first computation. Each character gets its own OUT.
+        for i in 0..13u64 {
+            emit(mut c,i*2,0,title.byte(i).to_u64())
+            emit(mut c,i*2+1,13,i)
+        }
+        emit(mut c,26,0,42)
+        emit(mut c,27,6,1)
+        emit(mut c,28,13,13)
+        emit(mut c,29,10,27)
+    } else if n==1 {
+        // Repeated addition. STA and LDA preserve the low byte carry.
+        emit(mut c,0,0,37)
+        emit(mut c,1,2,2)
+        emit(mut c,2,0,42)
+        emit(mut c,3,2,3)
+        emit(mut c,4,1,0)
+        emit(mut c,5,3,2)
+        emit(mut c,6,2,0)
+        emit(mut c,7,1,1)
+        emit(mut c,8,4,4)
+        emit(mut c,9,2,1)
+        emit(mut c,10,1,3)
+        emit(mut c,11,6,255)
+        emit(mut c,12,2,3)
+        emit(mut c,13,11,4)
+        emit(mut c,14,1,0)
+        emit(mut c,15,15,0)
+    } else if n==2 {
+        emit(mut c,0,0,1)
+        emit(mut c,1,2,2)
+        emit(mut c,2,1,0)
+        emit(mut c,3,3,2)
+        emit(mut c,4,12,12)
+        emit(mut c,5,2,3)
+        emit(mut c,6,1,2)
+        emit(mut c,7,2,0)
+        emit(mut c,8,1,3)
+        emit(mut c,9,2,2)
+        emit(mut c,10,13,13)
+        emit(mut c,11,10,2)
+        emit(mut c,12,15,0)
+    } else if n==3 {
+        emit(mut c,0,0,1)
+        emit(mut c,1,14,0)
+        emit(mut c,2,13,13)
+        emit(mut c,3,10,1)
+    } else if n==6 {loom(mut c)} else {
+        emit(mut c,0,6,1)
+        emit(mut c,1,10,0)
+    }
+    if n!=0 {for i in 0..13u64 {c.sign[i]=title.byte(i)}}
+}
+test "multiply 37 by 42 on the simulated bus" {
+    let cpu=Cpu{}
+    load_program(mut cpu,1)
+    for _ in 0..500u64 {tick(mut cpu)}
+    assert result_word(cpu)==1554
+    assert cpu.ticks==426 && cpu.stopped
+}
+test "carry propagates and branch wraps" {
+    let c=Cpu{}
+    c.pc=255
+    c.a=255
+    emit(mut c,255,6,1)
+    emit(mut c,0,12,14)
+    tick(mut c)
+    assert c.a==0 && c.pc==0 && c.carry
+    tick(mut c)
+    assert c.pc==14
+}
+test "boot writes the sign by executing code" {
+    let c=Cpu{}
+    load_program(mut c,0)
+    assert c.sign[0]==32
+    for _ in 0..27u64 {tick(mut c)}
+    assert c.a==42
+    for i in 0..13u64 {assert c.sign[i]=="BLOOD MACHINE".byte(i)}
+}
+test "clock stops and resets" {
+    let c=Cpu{}
+    emit(mut c,0,15,0)
+    tick(mut c)
+    tick(mut c)
+    assert c.ticks==1
+    reset_cpu(mut c)
+    assert c.ticks==0 && !c.stopped && c.rom[0]==15
+}

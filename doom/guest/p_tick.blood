@@ -1,0 +1,63 @@
+namespace blooddoom
+
+// DOOM thinker scheduling. Adapted from id Software linuxdoom-1.10 under GPLv2.
+// Each node begins with prev, next and action words. An action can add or
+// remove other actors, so fetch next after the action has run.
+const thinker_next:u32=4
+const thinker_action:u32=8
+const removed_action:u32=0xffffffff
+const player_stride:u32=280
+
+fn d_P_InitThinkers()->u32 needs {Bus,std.Unsafe} {
+    write32(g_thinkercap,g_thinkercap)
+    write32(g_thinkercap+thinker_next,g_thinkercap)
+    0
+}
+fn d_P_AddThinker(actor:u32)->u32 needs {Bus,std.Unsafe} {
+    let tail=read32(g_thinkercap)
+    write32(tail+thinker_next,actor)
+    write32(actor,tail)
+    write32(actor+thinker_next,g_thinkercap)
+    write32(g_thinkercap,actor)
+    0
+}
+fn d_P_RemoveThinker(actor:u32)->u32 needs {Bus,std.Unsafe} {
+    write32(actor+thinker_action,removed_action)
+    0
+}
+fn d_P_RunThinkers()->u32 needs {Bus,std.Unsafe} {
+    let actor=read32(g_thinkercap+thinker_next)
+    while actor!=g_thinkercap {
+        let action=read32(actor+thinker_action)
+        if action==removed_action {
+            let next=read32(actor+thinker_next)
+            let prev=read32(actor)
+            write32(next,prev)
+            write32(prev+thinker_next,next)
+            let _=d_Z_Free(actor)
+            actor=next
+        } else {
+            if action!=0 {let _=dispatch(action,actor,0)}
+            actor=read32(actor+thinker_next)
+        }
+    }
+    0
+}
+@overflow(wrap)
+fn d_P_Ticker()->u32 needs {Bus,std.Unsafe} {
+    if read32(g_paused)!=0 {return 0}
+    if read32(g_netgame)==0 && read32(g_menuactive)!=0 && read32(g_demoplayback)==0 {
+        let player=g_players+read32(g_consoleplayer)*player_stride
+        if read32(player+16)!=1 {return 0}
+    }
+    for slot in 0..4u64 {
+        if read32(g_playeringame+slot.to_u32()*4)!=0 {
+            let _=d_P_PlayerThink(g_players+slot.to_u32()*player_stride)
+        }
+    }
+    let _=d_P_RunThinkers()
+    let _=d_P_UpdateSpecials()
+    let _=d_P_RespawnSpecials()
+    write32(g_leveltime,read32(g_leveltime)+1)
+    0
+}

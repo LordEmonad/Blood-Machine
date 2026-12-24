@@ -1,0 +1,229 @@
+namespace machine
+
+// Replay the same inputs in both modes. The storyboard skips only GPU work.
+fn film_marker(f:u64) -> bool {
+    for frame in [98u64,181,267,370,465,526,608,619,660,678,701,726,755,823,881,942,1028,1060,1100,1190,1265,1340,1413,1435,1490,1578,1615,1666,1720,1786,1852,1885,1942,1986,2028,2076,2120,2170,2228,2270,2320,2360,2458,2510,2640] {
+        if frame==f {return true}
+    }
+    false
+}
+fn film_overlay() needs {Native} {
+    Native.matrix(0x1701);Native.identity()
+    Native.ortho(-720.0,720.0,405.0,-405.0,-450.0,450.0)
+    Native.matrix(0x1700);Native.identity()
+    Native.disable(0x0b71)
+    Native.enable(0x0be2)
+    Native.blend(0x0302,0x0303)
+}
+fn cut_line(title:Credits,words:str,part:f64) needs {Native} {
+    let a=smooth(part/0.108)*(1.0-smooth((part-0.853)/0.146))
+    fade(-720.0,105.0,1440.0,300.0,0.0,0.96*a)
+    logotype(title,words,318.0+8.0*(1.0-a),47.0,4.2+2.6*part,a,part*3.0,2)
+}
+fn film_titles(gpu:GPU,title:Credits,t:f64,bullets:u32,original:u32) needs {Native} {
+    film_overlay()
+    if t<5.483 {
+        panel(-720.0,-405.0,1440.0,810.0,0x040308,1.0-smooth((t-2.666)/0.47))
+        cut_line(title,"WE BUILT A COMPUTER",(t-2.666)/2.817)
+    }else if t<8.834 {
+        cut_line(title,"INSIDE A COMPUTER",(t-5.483)/3.35)
+    }else if t>=14.0 && t<16.084 {
+        cut_line(title,"WRITE YOUR OWN PROGRAMS",(t-14.0)/2.084)
+    }else if t>=23.95 && t<26.34 {
+        cut_line(title,"FLIP A SINGLE BIT",(t-23.95)/2.39)
+    }else if t>=26.34 && t<29.9 {
+        if t<28.97 {
+            panel(-720.0,-405.0,1440.0,810.0,0x040308,0.81)
+            motes(t,720.0,405.0,0.84)
+            let word=if t<27.2 {"BUT"}else if t<28.233 {"CAN IT RUN"}else{"DOOM?"}
+            let kick=if t<27.2 {t-26.34}else if t<28.233 {t-27.2}else{t-28.233}
+            let size=if t<28.233 {100.0}else{144.0}
+            Native.blend(0x0302,1)
+            halo(0.0,5.0,580.0,210.0,0xf03114,0.22+0.3*(1.0-smooth(kick/0.28)))
+            Native.blend(0x0302,0x0303)
+            Native.apply(gpu.use_id,gpu.title_id)
+            logotype(title,word,size*0.32,size+12.0*(1.0-smooth(kick/0.23)),6.0+kick*6.0,1.0,kick,3)
+            Native.apply(gpu.use_id,0)
+        }
+        iris(4.97+(t-28.97)*1.40,720.0,405.0)
+    }else if t>=32.083 && t<35.0 {
+        let a=smooth((t-32.083)/0.14)*(1.0-smooth((t-34.63)/0.37))
+        let hot=smooth((t-33.18)/0.18)
+        fade(-720.0,-405.0,1440.0,285.0,0.9*a,0.0)
+        tracked("DOOM   /   LIVE RAM   /   BIT 06",-305.0,21.0,5.0,a,0xffbd77)
+        let text=if bullets==original {"$original BULLETS"}else{"$original  >  $bullets BULLETS"}
+        logotype(title,text,-226.0,64.0,1.2+hot,a,t-32.0,2)
+        Native.blend(0x0302,1)
+        halo(0.0,-208.0,380.0,4.0,0xff3a18,hot*a)
+        Native.blend(0x0302,0x0303)
+    }else if t>=39.3 && t<40.72 {
+        iris(4.43+clamp((t-39.3)*0.59,0.0,0.514),720.0,405.0)
+        panel(-720.0,-405.0,1440.0,810.0,0x030305,smooth((t-40.04)/0.39))
+    }else if t>=40.72 {
+        panel(-720.0,-405.0,1440.0,810.0,0x030305,smooth((t-45.05)/0.84))
+    }
+    Native.disable(0x0be2)
+}
+fn film_move(mut s:State,f:u64,t:f64) {
+    if f>=160 && f<329 {
+        let a=Camera{x:-6.78,y:2.35,z:-8.31,pitch:0.9,yaw:17.6,lens:0.637}
+        let b=Camera{x:-7.62,y:6.52,z:-21.35,pitch:11.4,yaw:30.4,lens:0.603}
+        s.cam=travel_shot(a,b,(t-2.666)/2.817)
+    }else if f>=329 && f<530 {
+        let a=Camera{x:-1.78,y:2.55,z:7.35,yaw:10.7,pitch:10.75,lens:0.577}
+        s.cam=travel_shot(a,Camera{},smooth((t-5.1)/3.89))
+    }else if f>=840 && f<965 {
+        let b=bookmark(4,0)
+        b.lens=0.548
+        s.cam=travel_shot(Camera{},b,smooth((t-14.0)/1.4))
+    }else if f>=965 && f<1437 {
+        s.cam=bookmark(4,0)
+        s.cam.lens=0.432+0.018*sin(t*2.0)
+    }else if f>=1437 && f<1738 {
+        let a=bookmark(2,6)
+        let b=Camera{x:a.x+0.76,y:0.49,z:3.38,pitch:5.3,yaw:-5.2,lens:0.432}
+        s.cam=travel_shot(b,a,smooth((t-23.84)/2.88))
+    }else if f>=1738 && f<1925 {
+        s.cam=bookmark(4,0)
+        s.cam.lens=0.431+0.095*(1.0-smooth((t-29.0)/2.1))
+    }else if f>=1925 && f<2100 {
+        let close=Camera{y:1.56,z:5.40,pitch:9.2,lens:0.504}
+        s.cam=travel_shot(Camera{},close,smooth((t-32.08)/2.9))
+    }else if f>=2100 && f<2444 {
+        s.cam=bookmark(4,0)
+        s.cam.lens=0.428+0.055*(1.0-smooth((t-35.0)/1.55))
+    }
+}
+fn film_input(mut s:State,f:u64) needs {std.sys.Fs} {
+    s.held=[false;256]
+    if f==530 {press_key(mut s,115);press_key(mut s,116);s.cam=s.dest}
+    if f==615 {press_key(mut s,35)}
+    if f==650 {press_key(mut s,8)}
+    if f==676 {event(mut s,Msg{code:0x102,wp:49},1.0)}
+    if f==695 {event(mut s,Msg{code:0x102,wp:54},1.0)}
+    if f==734 {press_key(mut s,116)}
+    if f==840 {press_key(mut s,27)}
+    if f==965 {load_cart(mut s,13)}
+    if f>=965 && f<1127 {
+        s.held[70]=true;s.held[37]=f<1019 || f>1100;s.held[39]=f>=1036 && f<1100
+    }
+    if f==1127 {load_cart(mut s,14)}
+    if f>=1192 && f<1200 {s.held[38]=true}
+    if f>=1212 && f<1220 {s.held[39]=true}
+    if f==1234 {load_cart(mut s,7)}
+    if f>=1234 && f<1308 {s.held[87]=true;s.held[68]=f>1268}
+    if f==1308 {load_cart(mut s,9)}
+    if f>=1308 && f<1380 {s.held[70]=f<1320;s.held[39]=f>1320 && f<1340}
+    if f==1380 {
+        load_cart(mut s,10)
+        s.held[70]=true;s.held[37]=true
+        for i in 0..46u64 {s.held[70]=i==0;animate(mut s,1.0/60.0)}
+        s.held[37]=false
+        for i in 0..32u64 {
+            s.held[70]=i==0;s.held[39]=true;s.held[38]=i>=20
+            animate(mut s,1.0/60.0)
+        }
+    }
+    if f>=1380 && f<1437 {
+        s.held[39]=true
+        s.held[40]=f<1404
+        s.held[38]=f>=1404 && f<1416
+        s.held[67]=f==1380 || f==1404 || f==1416
+    }
+    if f==1437 {load_cart(mut s,1);focus(mut s,6)}
+    if f==1496 {flip_bit(mut s,6)}
+    if f==1540 {toggle(mut s)}
+    if f==1738 {
+        load_cart(mut s,12)
+        for _ in 0..30u64 {warm_cartridge(mut s)}
+    }
+    if f>=1870 && f<1879 {s.held[70]=true}
+    if f==1925 {toggle(mut s);goto_view(mut s,1)}
+    if f==1991 {flip_bit(mut s,6)}
+    if f==2100 {goto_view(mut s,4);toggle(mut s)}
+    if f>=2156 && f<2375 {
+        s.held[87]=f<2207 || (f>=2287 && f<2310)
+        s.held[68]=f>=2207 && f<2234
+        s.held[65]=f>=2262 && f<2306
+        s.held[70]=(f>=2206 && f<2258) || f>=2301
+    }
+}
+fn film_packet(fd:u64,data:[u8]) -> bool needs {Native} {
+    let count=[0u32;1]
+    let ok=Native.film_write(fd,data,data.len().to_u32(),mut count,0)
+    ok!=0 && count[0].to_u64()==data.len()
+}
+fn film_finish(fd:u64) needs {Native} {
+    if fd!=0 {let _=Native.film_close(fd)}
+}
+fn trailer(mut gpu:GPU,title:Credits,mut s:State,story:bool)
+    needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    if !std.sys.Fs.exists(".work")? {std.sys.Fs.create_dir(".work")?}
+    load_doom(mut s.big,false)?
+    if s.big.lab || s.big.wad.len()==0 || s.big.doomrom.len()==0 {
+        std.sys.Stdio.write_out("The trailer needs the DOOM cartridge and a local IWAD.\n")?
+        return
+    }
+    let w=if story {1440}else{1920}
+    let h=if story {810}else{1080}
+    let _=viewport(mut s,w,h)
+    let fd=if story {0u64}else{Native.film_file(c".work/Reel.bgra",0x40000000,0,0,2,0x80,0)}
+    if fd==0xffffffffffffffff {std.sys.Stdio.write_out("Cannot create .work/Reel.bgra\n")?;return}
+    defer film_finish(fd)
+    let pixels:Vec<u8>=[]
+    pixels.resize_u8(w.to_u64()*h.to_u64()*4,0)
+    let mix=Mixer{}
+    read_bank(mut mix)
+    let sound:Vec<u8>=[]
+    let block=[0u8;3200]
+    load_cart(mut s,0)
+    cue(mut mix,0,200,65536)
+    let original=0u32
+    let bullets=0u32
+    for f in 0..2760u64 {
+        let t=f.to_f64()/60.0
+        film_input(mut s,f)
+        if f<2444 {animate(mut s,1.0/60.0)}
+        film_move(mut s,f,t)
+        if f>=1738 && f<2444 {
+            bullets=rd32(s.big.ram,ammo_address(s.big))
+            if f==1925 {original=bullets}
+            if f==1925 || f==1991 || f==2153 {
+                std.sys.Stdio.write_out("Frame $f / $bullets bullets / fault ${s.big.fault}\n")?
+            }
+        }
+        scene_audio(mut mix,mut s,f<160 || f>=2444)
+        if f==615 || f==650 || f==676 || f==695 {cue(mut mix,1,204,58400+f*13)}
+        if f==734 || f==1991 || f==1496 {cue(mut mix,3,213,65536)}
+        if f==1581 || f==1632 || f==1694 || f==2443 {cue(mut mix,13,211,65536)}
+        if f==2357 {cue(mut mix,12,179,60000)}
+        mix_audio(mut mix,s.big.wad,mut block,800)
+        sound.push_bytes(block)
+        if story && !film_marker(f) {continue}
+        if f<160 {opening(mut gpu,s,title,w,h,t*1.10,false)}
+        else if f>=2444 {
+            opening(mut gpu,s,title,w,h,2.94+1.53*(1.0-std.f64.exp(-(t-40.72)*0.95)),false)
+        }else if s.menu==5 {
+            // Magnify the live editor during the keystrokes, pull back on Run.
+            draw(mut gpu,w,h,s.cpu,s.cam,s.pose,s.big,s.cart)
+            let zoom=1.0+1.76*smooth((t-10.16)/0.61)*(1.0-smooth((t-11.65)/0.58))
+            let left=(1.0-zoom)*w.to_f64()*0.314
+            let bottom=(1.0-zoom)*h.to_f64()*0.850
+            Native.viewport(left.to_i32(),bottom.to_i32(),(w.to_f64()*zoom).to_i32(),(h.to_f64()*zoom).to_i32())
+            let ptr=Pointer{x:-1.0,y:-1.0}
+            hud(s,mut ptr)
+            Native.viewport(0,0,w,h)
+        }
+        else {draw(mut gpu,w,h,s.cpu,s.cam,s.pose,s.big,s.cart)}
+        if f>=160 {film_titles(gpu,title,t,bullets,original)}
+        if story {capture(w,h,".work/shot$f.tga")?}
+        else {
+            Native.read(0,0,w,h,0x80e1,0x1401,mut pixels)
+            if !film_packet(fd,pixels) {std.sys.Stdio.write_out("Capture failed at $f\n")?;return}
+        }
+    }
+    let file=if story {".work/Board.pcm"}else{".work/Reel.pcm"}
+    std.sys.Fs.write(file,sound)?
+    let err=Native.error()
+    std.sys.Stdio.write_out("Trailer / 2760 frames / GL $err / fault ${s.big.fault}\n")?
+}

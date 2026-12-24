@@ -1,0 +1,136 @@
+namespace machine
+
+const MINT:u32=0x78f3bf
+fn desk_line(t:str,x:f64,y:f64,w:f64) needs {Native} {
+    mono(t,x,y,15.0,COPPER)
+    let offset=t.len().to_f64()*8.28+16.0
+    panel(x+offset,y-5.0,w-offset,1.0,0x41342b,0.9)
+}
+fn lab_listing(s:State,mut p:Pointer,x:f64,y:f64) needs {Native} {
+    let cursor=line_index(s.lab.src,s.lab.cursor)
+    let col=s.lab.cursor-line_start(s.lab.src,s.lab.cursor)
+    let lines=s.lab.src.split("\n")
+    panel(x,y,535.0,511.0,0x090b0f,1.0)
+    panel(x+55.0,y,1.0,511.0,LINE,1.0)
+    for row in 0..20u64 {
+        let idx=s.lab.top+row
+        let yy=y+row.to_f64()*25.0+5.0
+        let over=hot(mut p,1550+row,x,yy,535.0,25.0)
+        let alert=s.lab.error==idx+1
+        if idx==cursor || over || alert {
+            panel(x+1.0,yy,534.0,25.0,if alert {0x482322}else if idx==cursor {0x30291e}else{0x19191e},1.0)
+            if idx==cursor {panel(x,yy,3.0,25.0,COPPER,1.0)}
+        }
+        if idx<lines.len() || idx==cursor {
+            let no=idx+1
+            mono("$no",x+12.0,yy+18.0,16.0,if idx==cursor {COPPER}else{MUTED})
+            let base=x+72.0
+            if idx<lines.len() {
+                let line=lines[idx]
+                let op= !line.contains(":")
+                let number=false
+                let comment=false
+                for i in 0..line.len() {
+                    if i>=43 {break}
+                    let c=line.byte(i)
+                    if c==59 {comment=true}
+                    let color=if comment {MUTED}else if !op {COPPER}else if number {0xf8e8d4}else{MINT}
+                    let char=""
+                    if c>=32 && c<127 {char.push_byte(c);mono(char,base+i.to_f64()*10.45,yy+18.0,19.0,color)}
+                    if c==32 && op && i>0 && line.byte(i-1)!=58 {number=true}
+                    if c==58 {op=true}
+                }
+            }
+            if idx==cursor && (s.elapsed*2.2).to_u64()%2==0 {
+                panel(base+clamp(col.to_f64(),0.0,43.0)*10.45-1.0,yy+3.0,2.0,19.0,COPPER,1.0)
+            }
+        }
+    }
+}
+fn lab_console(s:State,x:f64,y:f64) needs {Native} {
+    panel(x,y,535.0,511.0,0x060f10,1.0)
+    let lines=s.lab.output.lines()
+    let count=lines.len()
+    let first=if count>18 {count-18}else{0u64}
+    for i in first..count {
+        let line=lines[i]
+        let t=if line.len()>46 {cut_text(line,0,46)}else{line.clone()}
+        mono(t,x+18.0,y+30.0+(i-first).to_f64()*25.0,19.0,if t.starts_with(">") {COPPER}else{MINT})
+    }
+    let prompt="> ${s.lab.line}"
+    mono(prompt,x+18.0,y+491.0,19.0,MINT)
+    if (s.elapsed*2.0).to_u64()%2==0 {panel(x+18.0+prompt.len().to_f64()*10.45,y+476.0,9.0,17.0,MINT,0.8)}
+}
+fn lab_display(s:State,x:f64,y:f64) needs {Native} {
+    panel(x-4.0,y-4.0,456.0,288.0,0x4b3c2f,1.0)
+    panel(x-2.0,y-2.0,452.0,284.0,0x050a0d,1.0)
+    if s.lab.mounted && s.cpu.video.frames!=0 {
+        Native.enable(0x0de1)
+        screen_upload(s.cpu.video.front.data,128,80)
+        ink(0x61ffc0,1.0)
+        begin()
+        Native.uv(0.0,0.0);v(x,y,0.0)
+        Native.uv(1.0,0.0);v(x+448.0,y,0.0)
+        Native.uv(1.0,1.0);v(x+448.0,y+280.0,0.0)
+        Native.uv(0.0,1.0);v(x,y+280.0,0.0)
+        end()
+        Native.disable(0x0de1)
+    }else{
+        for i in 0..14u64 {panel(x+i.to_f64()*32.0,y,1.0,280.0,0x102021,1.0)}
+        for i in 0..9u64 {panel(x,y+i.to_f64()*32.0,448.0,1.0,0x102021,1.0)}
+        mono(if s.lab.mounted {"WAITING FOR OUT 24"}else{"F5   /   RUN PROGRAM"},x+124.0,y+148.0,19.0,MINT)
+    }
+    for i in 0..79u64 {panel(x,y+i.to_f64()*3.5,448.0,1.0,0x06090a,0.16)}
+}
+fn workshop_ui(s:State,mut p:Pointer) needs {Native} {
+    p.id=9
+    let x=(s.uw-1330.0)*0.5
+    let y=(s.uh-716.0)*0.5
+    panel(0.0,0.0,s.uw,s.uh,0x050609,0.72)
+    frame(x,y,1330.0,716.0,0x836044,0x131316)
+    panel(x+1.0,y+1.0,1328.0,64.0,0x201d1c,1.0)
+    logo(x+39.0,y+32.0,s.pose.angle)
+    label("WORKSHOP",x+72.0,y+41.0,27.0,WHITE)
+    button(mut p,1500,x+254.0,y+13.0,169.0,39.0,"F4   EDITOR",!s.lab.console)
+    button(mut p,1501,x+431.0,y+13.0,173.0,39.0,"F6   TERMINAL",s.lab.console)
+    mono("BM-8    /    256 WORDS    /    128 x 80",x+774.0,y+39.0,16.0,DIM)
+    button(mut p,1503,x+1190.0,y+13.0,116.0,39.0,"ESC  EXIT",false)
+    desk_line("LIBRARY",x+24.0,y+102.0,204.0)
+    for i in 0..9u64 {
+        let yy=y+121.0+i.to_f64()*39.0
+        let on=hot(mut p,1520+i,x+23.0,yy,207.0,37.0)
+        let picked=s.lab.selection==i
+        if picked || on {panel(x+23.0,yy,207.0,37.0,if on {0x3e3328}else{0x282322},1.0)}
+        let k=i+1
+        mono(if i==8 {"+"}else{"0$k"},x+34.0,yy+24.0,16.0,if picked {COPPER}else{MUTED})
+        label(if i==8 {"New program"}else{demo_title(i)},x+67.0,yy+25.0,19.0,if picked {COPPER}else{WHITE})
+    }
+    desk_line("LOCAL DISK",x+24.0,y+509.0,204.0)
+    button(mut p,1507,x+24.0,y+533.0,38.0,36.0,"<",false)
+    button(mut p,1508,x+191.0,y+533.0,38.0,36.0,">",false)
+    mono("SLOT 0${s.lab.slot}",x+92.0,y+557.0,18.0,COPPER)
+    button(mut p,1505,x+24.0,y+588.0,98.0,41.0,"SAVE",false)
+    button(mut p,1506,x+131.0,y+588.0,98.0,41.0,"LOAD",false)
+    let title=if s.lab.console {"COMMAND LINE"}else if s.lab.edited {"ASSEMBLY  /  MODIFIED"}else{"ASSEMBLY"}
+    desk_line(title,x+254.0,y+102.0,535.0)
+    if s.lab.console {lab_console(s,x+254.0,y+121.0)}else{lab_listing(s,mut p,x+254.0,y+121.0)}
+    let right=x+835.0
+    desk_line("LIVE OUTPUT",right,y+102.0,448.0)
+    lab_display(s,right,y+124.0)
+    if s.lab.mounted {
+        mono("PC  ${s.cpu.pc}     A  ${s.cpu.a}     FRAMES  ${s.cpu.video.frames}",right,y+438.0,17.0,MINT)
+    }else{mono("CRT  /  STANDBY",right,y+438.0,17.0,DIM)}
+    desk_line("QUICK REFERENCE",right,y+478.0,448.0)
+    mono("LDI value    LDA / STA address    JMP label",right,y+508.0,17.0,WHITE)
+    mono("OUT 16 X     17 Y     18 WIDTH    19 HEIGHT",right,y+537.0,17.0,DIM)
+    mono("    20 FILL  21 CLEAR 22 CHAR     23 NUMBER",right,y+563.0,17.0,DIM)
+    mono("    24 SHOW  26 FADE  31 BELL     IN 0 KEYS",right,y+589.0,17.0,DIM)
+    mono("IN 1 SINE    IN 2 RANDOM          HLT  STOP",right,y+615.0,17.0,DIM)
+    panel(x+23.0,y+650.0,1283.0,1.0,LINE,1.0)
+    mono("CTRL S  /  SAVE",x+31.0,y+689.0,15.0,DIM)
+    let msg=if s.lab.error>0 {"LINE ${s.lab.error}   ${s.lab.feedback}"}else{s.lab.feedback.clone()}
+    mono(msg,x+254.0,y+689.0,18.0,if s.lab.error>0 {SCARLET}else{MINT})
+    button(mut p,1504,right,y+665.0,176.0,36.0,"F5  RUN",true)
+    button(mut p,1510,right+186.0,y+665.0,148.0,36.0,if s.running && s.lab.mounted {"PAUSE"}else{"RESUME"},false)
+    button(mut p,1509,right+344.0,y+665.0,104.0,36.0,"STEP",false)
+}

@@ -1,0 +1,401 @@
+namespace machine
+pub fn main() needs { std.sys.Stdio,std.sys.Fs,std.sys.Env } fails { std.sys.IoError } {
+    provide { std.Unsafe } {
+        provide { Native } { run()? }
+    }
+}
+fn run() needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,Native } fails { std.sys.IoError } {
+    let args=std.os.args()
+    let proof=false
+    let film=false
+    let skip=false
+    let record=false
+    let doom=0u64
+    for a in args {
+        if a=="--trailer" {doom=11;proof=true}
+        if a=="--storyboard" {doom=12;proof=true}
+        if a=="--record-intro" {record=true;proof=true}
+        if a=="--workshop-test" {doom=10;proof=true}
+        if a=="--sound-test" {doom=9;proof=true}
+        if a=="--no-intro" {skip=true}
+        if a=="--intro-test" {doom=6;proof=true}
+        if a=="--doom" {doom=1}
+        if a=="--episode-test" {doom=4;proof=true}
+        if a=="--doom-test" {doom=2;proof=true}
+        if a=="--fixture" {doom=3;proof=true}
+        if a=="--proof" {proof=true}
+        if a=="--window-test" {doom=5;proof=true}
+        if a=="--film" {proof=true;film=true}
+    }
+    if record {doom=if doom==1 {8}else{7}}
+    let w=if record || doom==11 {2000}else if proof {1640} else {Native.metric(0)*9/10}
+    let h=if record || doom==11 {1170}else if proof {965} else {Native.metric(1)*9/10}
+    let window=open_window(w,h)
+    if window==0 {std.sys.Stdio.write_out("Window creation failed\n")?;return}
+    let dc=Native.dc(window)
+    let spec=PF{}
+    let n=Native.choose(dc,spec)
+    let fmt=Native.format(dc,n,spec)
+    let ctx=Native.context(dc)
+    let ok=Native.current(dc,ctx)
+    if proof {std.sys.Stdio.write_out("Format $fmt | Context $ok\n")?}
+    if ok!=0 && Native.proc(c"glCreateShader")!=0 {
+        let gpu=provide { std.mem.Arena } { init_gl(dc)? }
+        if gpu.world!=0 && gpu.post!=0 && gpu.crt!=0 {
+            start(window,dc,mut gpu,proof,film,doom,skip)?
+        } else if !proof {let _=Native.alert(0,c"OpenGL shader setup failed. Check your graphics driver.",c"Blood Machine",16)}
+    } else if !proof {let _=Native.alert(0,c"Blood Machine needs a desktop OpenGL driver with GLSL 1.20 support.",c"Blood Machine",16)}
+    let _=Native.current(0,0)
+    let _=Native.destroy_context(ctx)
+    let _=Native.release(window,dc)
+    let _=Native.destroy(window)
+}
+
+
+
+fn viewport(mut s:State,w:i32,h:i32) -> f64 {
+    let scale=clamp(1440.0/w.to_f64(),800.0/h.to_f64(),40.0)
+    s.uw=w.to_f64()*scale
+    s.uh=h.to_f64()*scale
+    scale
+}
+fn paint(mut gpu:GPU,mut s:State,w:i32,h:i32) needs {Native,std.sys.Fs} {
+    draw(mut gpu,w,h,s.cpu,s.cam,s.pose,s.big,s.cart)
+    let p=Pointer{x:s.mx,y:s.my,id:desk_hit(s)}
+    hud(s,mut p)
+    s.hover=p.id
+    if s.pending!=0 {
+        let id=p.id
+        let right=s.pending==2
+        let quick=s.pending==3
+        s.pending=0
+        on_down(mut s,id,right)
+        if quick {on_up(mut s)}
+    }
+}
+fn run_proof(mut gpu:GPU,mut s:State,dc:u64) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    let w=1440
+    let h=800
+    let _=viewport(mut s,w,h)
+    for _ in 0..27u64 {clock_edge(mut s)}
+    s.running=false
+    s.since=1.0
+    s.pose.angle=17.0
+    s.pose.travel=1.0
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/bridge.tga")?
+    s.view=0;s.cam=bookmark(0,1)
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/hall.tga")?
+    s.cam=Camera{x:-10.3,y:4.3,z:-8.3,pitch:19.5,yaw:49.4,lens:0.753}
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/side.tga")?
+    s.cam=Camera{x:-2.2,y:3.1,z:-5.6,pitch:48.5,yaw:11.0,lens:0.659}
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/shaft.tga")?
+    s.view=2;s.cam=bookmark(2,1);s.pose.lift=1.0
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/bit.tga")?
+    s.view=1;s.cam=bookmark(1,1);s.pose.lift=0.0
+    edit_menu(mut s)
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/editor.tga")?
+    s.menu=4
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/help.tga")?
+    s.menu=0
+    s.visible=false
+    start_tour(mut s)
+    for i in 0..12u64 {
+        s.tour_time=i.to_f64()*2.0
+        play_tour(mut s,0.5)
+        paint(mut gpu,mut s,w,h)
+        capture(w,h,".work/tour$i.tga")?
+    }
+    end_tour(mut s)
+    s.visible=true
+    load_cart(mut s,6)
+    for _ in 0..349u64 {clock_edge(mut s)}
+    s.cam=s.dest
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/memory.tga")?
+    goto_view(mut s,1)
+    s.cam=s.dest
+    test_controls(mut gpu,mut s)?
+    for cart in 7..11u64 {
+        load_cart(mut s,cart)
+        s.cam=s.dest
+        s.mx=4.0;s.my=2.0;s.hover=0
+        for _ in 0..8u64 {animate(mut s,0.035)}
+        let ops=s.big.ticks
+        let frames=s.big.frames
+        std.sys.Stdio.write_out("Cart $cart / instructions $ops / presented $frames\n")?
+        paint(mut gpu,mut s,w,h)
+        capture(w,h,".work/screen$cart.tga")?
+    }
+    load_cart(mut s,7)
+    goto_view(mut s,1)
+    s.cam=s.dest
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/arcade.tga")?
+    s.menu=3;s.memory=false
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/rvinspector.tga")?
+    s.menu=1
+    paint(mut gpu,mut s,w,h)
+    capture(w,h,".work/programs.tga")?
+    s.menu=0
+    s.hover=0;s.mx=5.0;s.my=5.0
+    check_screen(mut gpu,mut s)?
+    let start=Native.tick()
+    for i in 0..20u64 {
+        animate(mut s,0.034)
+        paint(mut gpu,mut s,w,h)
+        let _=Native.swap(dc)
+    }
+    let err=Native.error()
+    let took=Native.tick()-start
+    std.sys.Stdio.write_out("Proof: 20 frames in $took ms | GL error $err\n")?
+    let tour_start=Native.tick()
+    start_tour(mut s)
+    for j in 0..24u64 {
+        s.tour_time=j.to_f64()
+        animate(mut s,0.034)
+        paint(mut gpu,mut s,w,h)
+        let _=Native.swap(dc)
+    }
+    let tour_time=Native.tick()-tour_start
+    std.sys.Stdio.write_out("Moving camera: 24 frames in $tour_time ms\n")?
+    end_tour(mut s)
+    load_doom(mut s.big,true)?
+    long_test(mut gpu,mut s,dc)?
+}
+fn start(window:u64,dc:u64,mut gpu:GPU,proof:bool,film:bool,doom:u64,skip:bool) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    mesh_bank()
+    hall_bank()
+    deck_bank()
+    memory_bank()
+    monitor_housing()
+    let s=State{}
+    load_cart(mut s,0)
+    let title=credits(dc)
+    if doom==7 || doom==8 {record_intro(mut gpu,title,mut s,doom==8)?;return}
+    if doom==11 || doom==12 {trailer(mut gpu,title,mut s,doom==12)?;return}
+    if doom==10 {prove_desk(mut gpu,mut s)?;return}
+    if doom==9 {sound_check(mut s)?;return}
+    if doom==6 {opening_proof(mut gpu,title,mut s)?;return}
+    if doom==5 {window_test(window,mut gpu,mut s)?;return}
+    if doom>=2 {
+        load_doom(mut s.big,doom==3)?
+        if doom==4 {episode_test(mut s)?;return}
+        if doom==2 && s.big.lab {std.sys.Stdio.write_out("No external IWAD. Use --fixture to test the range.\n")?;return}
+        doom_proof(mut gpu,mut s)?
+        return
+    }
+    if film {export_tour(mut gpu,mut s)?;return}
+    if proof {run_proof(mut gpu,mut s,dc)?;return}
+    load_cart(mut s,7)
+    goto_view(mut s,1)
+    s.cam=s.dest
+    s.hint_time=s.elapsed+9.0
+    load_doom(mut s.big,false) catch {std.sys.IoError {..}=>message(mut s,"Could not read DOOM files")}
+    if doom==1 {load_cart(mut s,12);s.cam=s.dest}
+    load_binary(mut s) catch { std.sys.IoError {..} => message(mut s,"External cartridge unavailable") }
+    recall(mut s) catch { std.sys.IoError {..} => message(mut s,"Could not read custom ROM") }
+    let mix=Mixer{}
+    audio_open(mut mix)
+    defer audio_close(mix)
+    if !skip {cue(mut mix,0,202,65536)}
+    let owners=[0u32;2]
+    if Native.console_list(mut owners,2)==1 {let _=Native.detach()}
+    let _=Native.show(window,5)
+    let hz0=[0i64;1]
+    let _=Native.freq(mut hz0)
+    let now=[0i64;1]
+    let _=Native.counter(mut now)
+    let last=now[0]
+    let scale=1.0
+    let was_focused=true
+    let intro=if skip {INTRO_TIME}else{0.0}
+    while !s.exiting {
+        let m=Msg{}
+        while Native.poll(mut m,0,0,0,1)!=0 {
+            if m.code==0x12 {return}
+            if m.window==window {
+                if m.code==0x100 && m.wp==118 && (m.lp&0x40000000)==0 {
+                    s.muted=!s.muted
+                    message(mut s,if s.muted {"Audio off   /   F7"}else{"Audio on   /   F7"})
+                }else if m.code==0x100 && m.wp==119 && (m.lp&0x40000000)==0 {
+                    s.held=[false;256];s.drag=false;s.latched=0;s.pending=0
+                    silence(mut mix);cue(mut mix,0,202,65536)
+                    intro=0.0
+                }else if intro<INTRO_TIME && (m.code==0x100 || m.code==0x201 || m.code==0x204) {
+                    silence(mut mix);cue(mut mix,2,100,64400)
+                    intro=INTRO_TIME
+                    if m.code==0x100 && (m.wp==120 || m.wp==115 || m.wp==117) {event(mut s,m,scale)}
+                }else if intro>=INTRO_TIME || m.code==16 {
+                    if m.code!=0x100 || (m.lp&0x40000000)==0 || s.menu==5 {event(mut s,m,scale)}
+                }
+            }
+            let _=Native.translate(m)
+            let _=Native.dispatch(m)
+            if Native.alive(window)==0 {return}
+        }
+        if s.exiting {return}
+        let rect=Rect{}
+        let _=Native.rect(window,mut rect)
+        if rect.w<=0 || rect.h<=0 {Native.sleep(45);continue}
+        let focused=Native.foreground()==window
+        if !focused && was_focused {s.held=[false;256];s.latched=0;s.drag=false;s.pending=0}
+        was_focused=focused
+        scale=viewport(mut s,rect.w,rect.h)
+        let _=Native.counter(mut now)
+        let dt=clamp((now[0]-last).to_f64()/hz0[0].to_f64(),0.0,0.119)
+        last=now[0]
+        if intro<INTRO_TIME {
+            intro=clamp(intro+dt,0.0,INTRO_TIME)
+            warm_cartridge(mut s)
+            opening(mut gpu,s,title,rect.w,rect.h,intro,true)
+        }else{
+            animate(mut s,dt)
+            paint(mut gpu,mut s,rect.w,rect.h)
+        }
+        let _=Native.swap(dc)
+        scene_audio(mut mix,mut s,intro<INTRO_TIME)
+        mix.quiet=s.muted || !focused
+        audio_pump(mut mix,s.big.wad)
+        if !focused {Native.sleep(35)} else if dt<0.006 {Native.sleep(3)}
+    }
+}
+fn proof_click(mut gpu:GPU,mut s:State,x:u64,y:u64) needs {Native,std.sys.Fs} {
+    let pos=x+(y<<16u64)
+    event(mut s,Msg{code:0x201,lp:pos},1.0)
+    event(mut s,Msg{code:0x202,lp:pos},1.0)
+    paint(mut gpu,mut s,1440,800)
+}
+fn test_controls(mut gpu:GPU,mut s:State) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    proof_click(mut gpu,mut s,1392,36)
+    proof_click(mut gpu,mut s,905,631)
+    let ready=s.cart==1 && s.cpu.a==37 && s.cpu.ticks==1 && !s.running
+    proof_click(mut gpu,mut s,919,604)
+    let changed=s.cpu.a==36 && !s.running
+    proof_click(mut gpu,mut s,302,756)
+    for _ in 0..40u64 {animate(mut s,0.1)}
+    let product=result_word(s.cpu)
+    let solved=s.cpu.stopped && product==1512 && s.cpu.ticks==426
+    paint(mut gpu,mut s,1440,800)
+    capture(1440,800,".work/result.tga")?
+    proof_click(mut gpu,mut s,831,38)
+    proof_click(mut gpu,mut s,755,427)
+    let ram=s.menu==3 && s.memory && s.address==136
+    proof_click(mut gpu,mut s,1365,600)
+    let updated=s.cpu.ram[136]==1
+    key_action(mut s,27)
+    key_action(mut s,50)
+    key_action(mut s,82)
+    proof_click(mut gpu,mut s,1120,580)
+    let lever=s.cpu.a==37 && s.cpu.ticks==1
+    let good=ready && changed && solved && ram && updated && lever
+    std.sys.Stdio.write_out("Controls $good | guide $ready | flip $changed | product $product | RAM $ram $updated | lever $lever\n")?
+}
+fn export_tour(mut gpu:GPU,mut s:State) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    let _=viewport(mut s,1280,720)
+    load_cart(mut s,7)
+    goto_view(mut s,1)
+    s.cam=s.dest
+    let pixels:Vec<u8>=[]
+    pixels.resize_u8(18+1280*720*4,0)
+    pixels[2]=2;pixels[13]=5;pixels[14]=208;pixels[15]=2;pixels[16]=32
+    for i in 0..540u64 {
+        s.held=[false;256]
+        if i==55 {goto_view(mut s,4)}
+        if i>=90 && i<95 {s.held[37]=true}
+        if i>=95 && i<171 {s.held[38]=true}
+        if i==180 {load_cart(mut s,9)}
+        if i==189 {s.held[70]=true}
+        if i>=189 && i<266 {
+            let pos=rd32(s.big.ram,IO+16)
+            let pad=rd32(s.big.ram,IO+44)
+            if pos+4<pad {s.held[37]=true} else if pos>pad+4 {s.held[39]=true}
+        }
+        if i==266 {load_cart(mut s,8)}
+        if i>=266 && i<332 {
+            let pos=rd32(s.big.ram,IO+16)
+            let pad=rd32(s.big.ram,IO+44)
+            if pos+4<pad {s.held[37]=true} else if pos>pad+4 {s.held[39]=true}
+        }
+        if i==332 {load_cart(mut s,10)}
+        if i>=332 && i<419 {
+            let dir=(i-332)/16%4
+            s.held[37+dir]=true
+            if (i-332)%16==0 {s.held[67]=true}
+        }
+        if i==419 {load_cart(mut s,7);start_tour(mut s);s.tour_time=6.1}
+        if i==497 {end_tour(mut s);goto_view(mut s,1)}
+        animate(mut s,1.0/30.0)
+        draw(mut gpu,1280,720,s.cpu,s.cam,s.pose,s.big,s.cart)
+        Native.read(0,0,1280,720,0x80e1,0x1401,mut pixels[18..])
+        std.sys.Fs.write(".work/frames/frame$i.tga",pixels)?
+    }
+    std.sys.Stdio.write_out("Captured 540 frames\n")?
+}
+fn long_test(mut gpu:GPU,mut s:State,dc:u64) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    let frequency=[0i64;1]
+    let now=[0i64;1]
+    let _=Native.freq(mut frequency)
+    let times=[0i64;240]
+    for n in 0..3u64 {
+        load_cart(mut s,if n==2 {12}else{7})
+        goto_view(mut s,if n==2 {4}else{1})
+        s.cam=s.dest
+        if n==1 {start_tour(mut s)}
+        if n==2 {for _ in 0..8u64 {rv_tick(mut s,false)}}
+        let _=Native.counter(mut now)
+        let prev=now[0]
+        let total=0i64
+        for j in 0..252u64 {
+            s.held[39]=j%80<40
+            if n==1 {s.tour_time=j.to_f64()*0.094}
+            animate(mut s,0.016667)
+            paint(mut gpu,mut s,1440,800)
+            let _=Native.swap(dc)
+            let _=Native.counter(mut now)
+            let us=(now[0]-prev)*1000000/frequency[0]
+            prev=now[0]
+            if j>=12 {
+                total+=us
+                let k=j-12
+                while k>0 && times[k-1]>us {times[k]=times[k-1];k-=1}
+                times[k]=us
+            }
+        }
+        let avg=total/240
+        let fps=240000000/total
+        std.sys.Stdio.write_out("Pass $n 1440x800 / $fps fps / us mean $avg p95 ${times[227]} peak ${times[239]} / guest frames ${s.big.frames} / fault ${s.big.fault} / GL ${Native.error()}\n")?
+        if n==1 {end_tour(mut s)}
+        s.held[39]=false
+    }
+}
+fn check_screen(mut gpu:GPU,mut s:State) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    proof_click(mut gpu,mut s,442,337)
+    let clicked=s.view==4
+    s.cam=s.dest
+    let yaw=rd32(s.big.ram,IO+32)
+    event(mut s,Msg{code:0x100,wp:39},1.0)
+    animate(mut s,0.018)
+    event(mut s,Msg{code:0x101,wp:39},1.0)
+    let moved=rd32(s.big.ram,IO+32)!=yaw
+    proof_click(mut gpu,mut s,94,757)
+    proof_click(mut gpu,mut s,137,266)
+    let switched=s.cart==9 && s.view==4
+    key_action(mut s,9)
+    let count=s.big.ticks
+    proof_click(mut gpu,mut s,1334,92)
+    let stepped=s.big.ticks==count+1 && !s.running
+    let pass=clicked && moved && switched && stepped
+    std.sys.Stdio.write_out("Screen $pass | click $clicked | movement $moved | program $switched | step $stepped\n")?
+    load_cart(mut s,7)
+    goto_view(mut s,1)
+    s.cam=s.dest
+    s.hover=0;s.mx=4.0;s.my=4.0
+}

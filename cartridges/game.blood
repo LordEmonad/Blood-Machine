@@ -1,0 +1,170 @@
+namespace arcade
+
+// These entry points run entirely on the guest processor. The count and command
+// fields form the FIFO. Extra game state follows the FIFO.
+@repr(C)
+struct Board {
+    page:[u8;64000]=[0u8;64000], keys:u32=0, game:u32=0, frame:u32=0, score:u32=0,
+    x:i32=0,y:i32=0,dx:i32=0,dy:i32=0,angle:i32=0,status:u32=0,prev:u32=0,
+    paddle:i32=0, lo:u32=0, hi:u32=0,seed:u32=0,aux:i32=0,
+    count:u32=0, commands:[u32;4096]=[0u32;4096], store:[i32;240]=[0i32;240]
+}
+fn limit(v:i32,lo:i32,hi:i32)->i32 {if v<lo {lo} else if v>hi {hi} else {v}}
+fn mag(v:i32)->i32 {if v<0 {-v} else {v}}
+fn key(b:Board,k:u32)->i32 {if (b.keys&k)!=0 {1}else{0}}
+fn button(b:Board,k:u32)->bool {(b.keys&k)!=0 && (b.prev&k)==0}
+fn command(mut b:Board,p:u32,s:u32) {
+    let i=b.count.to_u64()
+    if i>=4096 {return}
+    b.commands[i]=p
+    b.commands[i+1]=s
+    b.count+=2
+}
+fn rect(mut b:Board,x:i32,y:i32,w:i32,h:i32,c:i32){
+    let x0=limit(x,0,320)
+    let y0=limit(y,0,200)
+    let x1=limit(x+w,0,320)
+    let y1=limit(y+h,0,200)
+    if x1<=x0 || y1<=y0 {return}
+    command(mut b,x0.to_u32()|(y0.to_u32()<<16u32),(x1-x0).to_u32()|((y1-y0).to_u32()<<12u32)|(c.to_u32()<<24u32))
+}
+fn glyph(mut b:Board,x:i32,y:i32,g:u32,scale:i32,c:i32) {
+    if x<0 || y<0 || x>=320 || y>=200 {return}
+    command(mut b,x.to_u32()|(y.to_u32()<<16u32),(g<<12u32)|(scale.to_u32()<<20u32)|(c.to_u32()<<24u32))
+}
+fn label(mut b:Board,x:i32,y:i32,t:str,scale:i32,c:i32) {
+    for i in 0..t.len() {glyph(mut b,x+i.to_i32()*6*scale,y,t.byte(i).to_u32(),scale,c)}
+}
+fn number(mut b:Board,x:i32,y:i32,n:u32) {
+    glyph(mut b,x,y,48+n/100%10,2,15)
+    glyph(mut b,x+12,y,48+n/10%10,2,15)
+    glyph(mut b,x+24,y,48+n%10,2,15)
+}
+// Palette banks include graphite, mint, copper, scarlet and ice.
+fn arena(mut b:Board) {
+    rect(mut b,0,0,320,200,1)
+    for i in 0..18u64 {rect(mut b,0,24+i.to_i32()*10,320,1,33)}
+    for i in 0..32u64 {rect(mut b,i.to_i32()*10,24,1,168,33)}
+    rect(mut b,4,4,312,19,34)
+    rect(mut b,5,23,310,1,44)
+    rect(mut b,5,25,1,167,38)
+    rect(mut b,314,25,1,167,38)
+    number(mut b,269,6,b.score)
+}
+fn over(mut b:Board) {
+    rect(mut b,58,78,204,51,2)
+    rect(mut b,58,77,204,2,31)
+    rect(mut b,58,128,204,2,31)
+    if b.status==2 {label(mut b,96,87,"GATE OPENED",2,31)}
+    else {label(mut b,96,87,"SIGNAL LOST",2,63)}
+    label(mut b,113,112,"PRESS F TO RETRY",1,15)
+}
+fn next_drop(mut b:Board) {
+    b.seed=(b.seed*73+57)%293
+    b.x=14+b.seed.to_i32()
+    b.y=34
+}
+fn catch_game(mut b:Board) {
+    if b.frame==0 {b.seed=113;b.paddle=160;next_drop(mut b)}
+    arena(mut b)
+    label(mut b,12,7,"BIT CATCH",2,31)
+    if b.status==0 {
+        b.paddle=limit(b.paddle+8*(key(b,2)-key(b,1)),29,291)
+        b.y+=3+limit((b.score/4).to_i32(),0,6)
+        if b.y>=172 {
+            if mag(b.x-b.paddle)>25 {b.status=1} else {b.score+=1;next_drop(mut b)}
+        }
+    }
+    for j in 0..4u64 {rect(mut b,b.x-2,b.y-6-j.to_i32()*4,4,3,59-j.to_i32()*2)}
+    rect(mut b,b.x-6,b.y-6,13,13,63)
+    rect(mut b,b.x-4,b.y-4,9,9,49)
+    glyph(mut b,b.x-2,b.y-3,48+(b.score%2),1,15)
+    rect(mut b,b.paddle-23,178,46,6,26)
+    rect(mut b,b.paddle-23,176,46,2,31)
+    rect(mut b,b.paddle-17,184,34,2,22)
+    label(mut b,121,190,"CATCH THE BIT",1,12)
+}
+fn intact(b:Board,n:u32)->bool {
+    if n<32 {(b.lo&(1u32<<n))!=0} else {(b.hi&(1u32<<(n-32)))!=0}
+}
+fn bricks(mut b:Board) {
+    if b.frame==0 {b.paddle=160;b.lo=0xffffffff;b.hi=0x3ffff;b.dx=4;b.dy= -4;b.x=160;b.y=149}
+    arena(mut b)
+    label(mut b,12,7,"REACTOR",2,47)
+    if b.status==0 {
+        b.paddle=limit(b.paddle+8*(key(b,2)-key(b,1)),29,291)
+        if b.aux==0 && (b.keys&19)!=0 {b.aux=1}
+        if b.aux!=0 {
+            b.x+=b.dx;b.y+=b.dy
+            if b.x<=10 || b.x>=309 {b.dx= -b.dx;b.x=limit(b.x,10,309)}
+            if b.y<=29 {b.dy=4}
+            if b.y>=173 && b.dy>0 {
+                if mag(b.x-b.paddle)>25 {b.status=1} else {
+                    b.dy= -4
+                    b.dx=limit((b.x-b.paddle)/4,-6,6)
+                    if b.dx==0 {b.dx=1}
+                }
+            }
+            if b.y>=37 && b.y<92 && b.x>=10 && b.x<310 {
+                let n=(((b.y-37)/11)*10+(b.x-10)/30).to_u32()
+                if intact(b,n) {
+                    if n<32 {b.lo=b.lo^(1u32<<n)} else {b.hi=b.hi^(1u32<<(n-32))}
+                    b.score+=1;b.dy= -b.dy
+                    if b.score==50 {b.status=2}
+                }
+            }
+        } else {label(mut b,109,121,"PRESS F TO LAUNCH",1,31)}
+    }
+    for i in 0..50u64 {
+        let n=i.to_u32()
+        if !intact(b,n){continue}
+        let x=11+(n%10).to_i32()*30
+        let y=38+(n/10).to_i32()*11
+        let color=if n<10 {63} else if n<20 {47} else if n<30 {31} else if n<40 {79} else {95}
+        rect(mut b,x,y,28,9,color-5)
+        rect(mut b,x,y,28,2,color)
+        rect(mut b,x+3,y+4,21,1,color-3)
+    }
+    rect(mut b,b.x-3,b.y-3,7,7,15)
+    rect(mut b,b.paddle-23,176,46,6,27)
+    rect(mut b,b.paddle-23,176,46,2,15)
+    rect(mut b,b.paddle-18,182,36,2,22)
+}
+fn sketch(mut b:Board) {
+    if b.frame==0 {b.x=160;b.y=108;b.aux=1;b.angle=1}
+    if button(b,16) {b.aux=1-b.aux}
+    if button(b,32) {b.angle=b.angle%5+1}
+    if b.frame==0 || button(b,64) {rect(mut b,0,0,320,200,1)}
+    b.x=limit(b.x+3*(key(b,2)-key(b,1)),6,313)
+    b.y=limit(b.y+3*(key(b,8)-key(b,4)),25,194)
+    let col=b.angle*16+15
+    if b.aux==1 {rect(mut b,b.x-2,b.y-2,5,5,col)}
+    rect(mut b,0,0,320,21,3)
+    label(mut b,8,7,"AFTERGLOW",1,col)
+    if b.aux==1 {label(mut b,76,7,"PEN ON",1,31)} else {label(mut b,76,7,"PEN OFF",1,60)}
+    label(mut b,142,7,"F PEN  C COLOR  X CLEAR",1,14)
+    rect(mut b,298,5,12,11,col)
+    // Cursor position is exported for a non-destructive hardware overlay.
+    b.score=b.aux.to_u32()
+}
+fn play(mut b:Board) {
+    b.count=0
+    if b.status!=0 && button(b,16) {b.frame=0;b.score=0;b.status=0;b.aux=0}
+    if b.game==0 {vault(mut b)} else if b.game==1 {catch_game(mut b)} else if b.game==2 {bricks(mut b)} else if b.game==7 {nova(mut b)} else if b.game==8 {coil(mut b)} else {sketch(mut b)}
+    if b.status!=0 {over(mut b)}
+    b.prev=b.keys
+    b.frame+=1
+}
+extern service Display {
+    fn frame(id:u32,a:u32,b:u32,c:u32,d:u32,e:u32,f:u32,g:u32)->u32 = "rv_trap"
+}
+fn run_board(mut b:Board) needs {Display} {
+    while true {
+        play(mut b)
+        let _=Display.frame(0,0,0,0,0,0,0,0)
+    }
+}
+pub fn main(){
+    let b=Board{}
+    provide {std.Unsafe} {provide {Display} {run_board(mut b)}}
+}

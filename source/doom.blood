@@ -1,0 +1,321 @@
+namespace machine
+
+const DIRECTORY:u64=0xf20000
+const SIGNAL:u64=0xf19000
+
+fn load_doom(mut m:Computer,fixture:bool) needs {std.sys.Fs} fails {std.sys.IoError} {
+    if std.sys.Fs.exists("doom/DOOM.rv32")? {
+        let rom=std.sys.Fs.read("doom/DOOM.rv32")?
+        m.doomrom=move rom
+    }
+    for path in ["DOOM.WAD","DOOM1.WAD","DOOM2.WAD","doom/DOOM.WAD","doom/DOOM1.WAD","doom/DOOM2.WAD"] {
+        if !fixture && std.sys.Fs.exists(path)? {
+            let wad=std.sys.Fs.read(path)?
+            m.wad=move wad
+            return
+        }
+    }
+    if std.sys.Fs.exists("doom/Range.bmwad")? {
+        m.lab=true
+        let wad=std.sys.Fs.read("doom/Range.bmwad")?
+        m.wad=move wad
+    }
+}
+fn upper_byte(c:u8)->u8 {if c>=97 && c<=122 {c-32}else{c}}
+fn prepare_iwad(mut m:Computer)->bool {
+    if m.wad.len()<12 || rd32(m.wad,0)!=0x44415749 {return false}
+    let count=rd32(m.wad,4).to_u64()
+    let off=rd32(m.wad,8).to_u64()
+    if count<1 || count>40000 || off+count*16>m.wad.len() {return false}
+    m.heads=[0u32;4096]
+    let level=false
+    let mode=0u32
+    for i in 0..count {
+        let p=off+i*16
+        let dest=DIRECTORY+i*20
+        let pos=rd32(m.wad,p)
+        let size=rd32(m.wad,p+4)
+        if size>0 && pos.to_u64()+size.to_u64()>m.wad.len() {return false}
+        let h=0u64
+        let end=false
+        for j in 0..8u64 {
+            let c=if end {0u8}else{upper_byte(m.wad[p+8+j])}
+            if c==0 {end=true}
+            m.ram[dest+j]=c
+            h=(h*33+c.to_u64())&4095
+        }
+        wr32(mut m.ram,dest+8,m.heads[h])
+        m.heads[h]=(i+1).to_u32()
+        wr32(mut m.ram,dest+12,pos)
+        wr32(mut m.ram,dest+16,size)
+        let code=rd32(m.ram,dest)
+        if code==0x3050414d && rd32(m.ram,dest+4)==49 {level=true;mode=2}
+        if rd32(m.ram,dest+4)==0 {
+            if code==0x314d3145 {level=true}
+            if code==0x314d3245 && mode==0 {mode=1}
+            if code==0x314d3445 && mode!=2 {mode=3}
+        }
+    }
+    wr32(mut m.ram,SIGNAL,count.to_u32())
+    wr32(mut m.ram,SIGNAL+4,mode)
+    wr32(mut m.ram,SIGNAL+8,boolword(m.lab))
+    level
+}
+// WAD names are eight bytes, case insensitive, with last definition winning.
+fn find_lump(m:Computer,p:u64)->u32 {
+    let h=0u64
+    let name=[0u8;8]
+    let end=false
+    for i in 0..8u64 {
+        if !end && p+i>=MEM_SIZE {return 0xffffffff}
+        let c=if end {0u8}else{upper_byte(m.ram[p+i])}
+        if c==0 {end=true}
+        name[i]=c
+        h=(h*33+c.to_u64())&4095
+    }
+    let link=m.heads[h].to_u64()
+    while link>0 && link<=40000 {
+        let addr=DIRECTORY+(link-1)*20
+        let same=true
+        for j in 0..8u64 {if name[j]!=m.ram[addr+j] {same=false;break}}
+        if same {return (link-1).to_u32()}
+        let prev=rd32(m.ram,addr+8).to_u64()
+        if prev>=link {break}
+        link=prev
+    }
+    0xffffffff
+}
+// Port of linuxdoom r_draw.c's high-detail column and span rasterizers.
+// All guest addresses are offsets. Only the phase accumulators wrap.
+@overflow(wrap)
+fn doom_video(mut m:Computer,span:bool) {
+    let dst=m.reg[10].to_u64()
+    let n=m.reg[11].to_u64()
+    let src=m.reg[12].to_u64()
+    let light=m.reg[13].to_u64()
+    let x=m.reg[14]
+    let y=m.reg[15]
+    let steps=m.reg[16].to_u64()
+    if n==0 {return}
+    if light+256>MEM_SIZE {m.fault=2;return}
+    if span {
+        if n>320 || steps+8>MEM_SIZE || dst+n>MEM_SIZE || src+4096>MEM_SIZE {m.fault=2;return}
+        let dx=rd32(m.ram,steps)
+        let dy=rd32(m.ram,steps+4)
+        for i in 0..n {
+            let spot=((y>>10u32)&4032)+((x>>16u32)&63)
+            let color=m.ram[src+spot.to_u64()].to_u64()
+            m.ram[dst+i]=m.ram[light+color]
+            x+=dx;y+=dy
+        }
+    } else {
+        if n>200 || dst+(n-1)*320>=MEM_SIZE || src+128>MEM_SIZE {m.fault=2;return}
+        for i in 0..n {
+            let color=m.ram[src+((x>>16u32)&127).to_u64()].to_u64()
+            m.ram[dst+i*320]=m.ram[light+color]
+            x+=y
+        }
+    }
+    m.stores+=n
+}
+fn doom_device(mut m:Computer,id:u32) {
+    let p=m.reg[10].to_u64()
+    if id==19 {
+        if p>0 && p<=108 && m.sfx_count<16 {m.sfx[m.sfx_count]=p.to_u32();m.sfx_count+=1}
+        m.reg[10]=0
+        return
+    }
+    if id==18 {m.reg[10]=find_lump(m,p);return}
+    if id==16 || id==17 {doom_video(mut m,id==17);return}
+    if id==21 {
+        let desc=""
+        for i in 0..96u64 {
+            if p+i>=MEM_SIZE {break}
+            let c=m.ram[p+i]
+            if c==0 {break}
+            desc.push_byte(if c<32 || c>126 {32}else{c})
+        }
+        m.err=move desc
+        m.fault=21
+    } else if id==22 {m.err="DOOM closed. Press G to load Vault Run or F9 to restart.";m.fault=22}
+    else {m.fault=4}
+}
+fn doom_key(k:u64)->u32 {
+    if k>=49 && k<=55 {return 1u32<<(k-32).to_u32()}
+    match k {
+        37=>1,65=>1,39=>2,68=>2,38=>4,87=>4,40=>8,83=>8,
+        70=>16,17=>16,69=>32,16=>64,81=>128,67=>256,27=>512,
+        13=>1024,77=>2048,89=>4096,78=>8192,8=>16384,189=>32768,187=>65536,_=>0
+    }
+}
+// The guest publishes the address, not a copy, of its bullet counter.
+// Keep the binding inside the guest data segment, below the zone arena.
+fn ammo_address(m:Computer)->u64 {
+    if !m.doom || m.frames==0 {return 0}
+    let p=rd32(m.ram,SIGNAL+48).to_u64()
+    if p<65536 || p>=0x300000 || (p&3)!=0 {return 0}
+    p
+}
+fn drum_address(m:Computer)->u64 {
+    if m.focus==33 {ammo_address(m)}else{IO+8}
+}
+fn doom_input(view:u64,k:u64)->u32 {
+    if view==4 {return doom_key(k)}
+    if view==1 && !(k>=49 && k<=55) && k!=27 && k!=13 && k!=187 && k!=189 {return doom_key(k)}
+    0
+}
+fn doom_keys(s:State)->u32 {
+    let flags=0u32
+    if s.menu==0 && (s.view==4 || s.view==1) && !s.tour {
+        for k in 0..256u64 {if s.held[k] {flags=flags|doom_input(s.view,k)}}
+    }
+    flags
+}
+fn doom_proof(mut gpu:GPU,mut s:State) needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    let _=viewport(mut s,1440,800)
+    let start=Native.tick()
+    load_cart(mut s,12)
+    if s.cart!=12 {std.sys.Stdio.write_out("Cannot start: ${s.note}\n")?;return}
+    s.cam=s.dest
+    let x=0u32
+    let y=0u32
+    let ammo=0u32
+    let ready=start
+    let moved=false
+    let shot=false
+    let menu=false
+    let map=false
+    let turned=false
+    let angle=0u32
+    let boot=0u64
+    for i in 0..500u64 {
+        let f=s.big.frames
+        if s.big.fault!=0 || f>=80 {break}
+        if f==1 && boot==0 {
+            x=rd32(s.big.ram,SIGNAL+20);y=rd32(s.big.ram,SIGNAL+24)
+            ammo=rd32(s.big.ram,SIGNAL+36)
+            angle=rd32(s.big.ram,SIGNAL+28)
+            boot=s.big.ticks
+            std.sys.Stdio.write_out("Boot $boot instructions / ${Native.tick()-start}ms / mode ${rd32(s.big.ram,SIGNAL+4)} / health ${rd32(s.big.ram,SIGNAL+16)} / ammo $ammo\n")?
+            ready=Native.tick()
+        }
+        s.held[87]=f>=1 && f<12
+        s.held[70]=f>=20 && f<37
+        s.held[68]=f>=40 && f<49
+        s.held[27]=f==70
+        s.held[77]=f==63 || f==67
+        if f==18 || f==38 || f==62 || f==78 {
+            let time=Native.tick()
+            paint(mut gpu,mut s,1440,800)
+            capture(1440,800,".work/doom$f.tga")?
+            ready+=Native.tick()-time
+        }
+        rv_tick(mut s,false)
+        if f>1 && (rd32(s.big.ram,SIGNAL+20)!=x || rd32(s.big.ram,SIGNAL+24)!=y) {moved=true}
+        if f>20 && rd32(s.big.ram,SIGNAL+36)<ammo {shot=true}
+        if f>=70 && rd32(s.big.ram,SIGNAL+32)!=0 {menu=true}
+        if f>=40 && rd32(s.big.ram,SIGNAL+28)!=angle {turned=true}
+        if f>=63 && rd32(s.big.ram,SIGNAL+44)!=0 {map=true}
+    }
+    let time=Native.tick()-ready
+    let gl=Native.error()
+    std.sys.Stdio.write_out("Frames ${s.big.frames} / guest ticks ${s.big.ticks} / runtime $time ms / GL $gl / fault ${s.big.fault} ${s.big.err} / PC ${word_hex(s.big.last)} op ${word_hex(s.big.op)} / ra ${word_hex(s.big.reg[1])}\n")?
+    std.sys.Stdio.write_out("Moved $moved turned $turned fired $shot map $map menu $menu / targets ${rd32(s.big.ram,SIGNAL+40)} / ammo ${rd32(s.big.ram,SIGNAL+36)}\n")?
+    if !moved || !turned || !shot || !map || !menu || s.big.frames!=80 || s.big.fault!=0 || gl!=0 {return}
+    if s.big.lab {
+        if rd32(s.big.ram,SIGNAL+40)==0 {return}
+        s.held[13]=true
+        rv_tick(mut s,false)
+        s.held[13]=false
+        for _ in 0..25u64 {rv_tick(mut s,false)}
+        let reset=rd32(s.big.ram,SIGNAL+40)==0 && rd32(s.big.ram,SIGNAL+36)==50 && rd32(s.big.ram,SIGNAL+16)==100 && rd32(s.big.ram,SIGNAL+32)==0
+        std.sys.Stdio.write_out("Range restarted $reset / fault ${s.big.fault} ${s.big.err}\n")?
+        if !reset || s.big.fault!=0 {return}
+        paint(mut gpu,mut s,1440,800)
+        capture(1440,800,".work/range.tga")?
+        goto_view(mut s,1)
+        s.cam=s.dest
+        paint(mut gpu,mut s,1440,800)
+        capture(1440,800,".work/range-bridge.tga")?
+        let addr=ammo_address(s.big)
+        if addr==0 || s.cpu.a!=50 {return}
+        proof_click(mut gpu,mut s,919,604)
+        if s.running || rd32(s.big.ram,addr)!=51 || s.cpu.a!=51 {return}
+        toggle(mut s)
+        rv_tick(mut s,false)
+        if rd32(s.big.ram,SIGNAL+36)!=51 {return}
+        s.held[70]=true
+        rv_tick(mut s,false)
+        s.held[70]=false
+        for _ in 0..14u64 {rv_tick(mut s,false)}
+        let ammo_now=rd32(s.big.ram,SIGNAL+36)
+        std.sys.Stdio.write_out("Bridge / bullet counter ${word_hex(addr.to_u32())} / 50 -> 51 -> $ammo_now\n")?
+        if s.big.fault!=0 || ammo_now!=50 || s.cpu.a!=50 {return}
+        load_cart(mut s,7)
+        if s.big.doom || s.big.fault!=0 || s.big.frames!=1 {return}
+        key_action(mut s,120)
+        if s.cart!=12 || !s.big.doom || s.big.fault!=0 {return}
+    }
+    std.sys.Stdio.write_out("DOOM proof passed\n")?
+}
+test "bad IWAD extents stop at the directory boundary" {
+    let m=Computer{}
+    m.wad.resize_u8(28,0)
+    wr32(mut m.wad,0,0x44415749)
+    wr32(mut m.wad,4,1)
+    wr32(mut m.wad,8,12)
+    wr32(mut m.wad,12,28)
+    wr32(mut m.wad,16,1)
+    wr32(mut m.wad,20,0x314d3145)
+    m.ram.resize_u8(MEM_SIZE,0)
+    assert !prepare_iwad(mut m)
+    wr32(mut m.wad,16,0)
+    assert prepare_iwad(mut m)
+    wr32(mut m.wad,8,0xfffffff0)
+    assert !prepare_iwad(mut m)
+    wr32(mut m.wad,8,12)
+    wr32(mut m.wad,4,0xffffffff)
+    assert !prepare_iwad(mut m)
+}
+test "case insensitive MAP01, duplicate precedence and guest bounds" {
+    let m=Computer{}
+    m.wad.resize_u8(44,0)
+    wr32(mut m.wad,0,0x44415749)
+    wr32(mut m.wad,4,2)
+    wr32(mut m.wad,8,12)
+    wr32(mut m.wad,20,0x3070616d)
+    m.wad[24]=49
+    wr32(mut m.wad,36,0x3050414d)
+    m.wad[40]=49
+    m.ram.resize_u8(MEM_SIZE,0)
+    assert prepare_iwad(mut m)
+    assert rd32(m.ram,SIGNAL+4)==2
+    wr32(mut m.ram,16,0x3070616d)
+    m.ram[20]=49
+    assert find_lump(m,16)==1
+    assert find_lump(m,MEM_SIZE)==0xffffffff
+    m.ram[20]=50
+    assert find_lump(m,16)==0xffffffff
+}
+test "DOOM rasterizer wraps source coordinates and guards the last byte" {
+    let m=Computer{}
+    m.ram.resize_u8(MEM_SIZE,0)
+    m.reg[10]=20000;m.reg[11]=2;m.reg[12]=128;m.reg[13]=9000
+    m.reg[14]=0xffff0000;m.reg[15]=0x10000
+    m.ram[255]=1;m.ram[128]=2;m.ram[9001]=99;m.ram[9002]=123
+    doom_video(mut m,false)
+    assert m.fault==0 && m.ram[20000]==99 && m.ram[20320]==123
+    m.reg[14]=0xffff0000;m.reg[15]=0xffff0000;m.reg[16]=32
+    m.ram[4223]=1
+    wr32(mut m.ram,32,65536);wr32(mut m.ram,36,65536)
+    doom_video(mut m,true)
+    assert m.fault==0 && m.ram[20000]==99 && m.ram[20001]==123
+    m.reg[10]=0xffffff
+    doom_video(mut m,true)
+    assert m.fault==2
+}
+test "DOOM bindings reserve the inspector and pause for the machine" {
+    assert doom_key(49)==131072 && doom_key(55)==8388608
+    assert doom_key(17)==16 && doom_key(69)==32
+    assert doom_key(27)==512 && doom_key(77)==2048 && doom_key(9)==0 && doom_key(32)==0
+}

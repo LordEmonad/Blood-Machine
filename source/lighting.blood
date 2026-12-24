@@ -1,0 +1,305 @@
+namespace machine
+
+fn restore_shader()->str {
+    let g=Shader{}
+    let v_color0=interface_var(mut g,"uniform","sampler2D","color0")
+    let v_depth0=interface_var(mut g,"uniform","sampler2D","depth0")
+    let v_uv=interface_var(mut g,"varying","vec2","uv")
+    shader_fn(mut g,"void","main",[])
+    {
+        assign(mut g, symbol("gl_FragColor"), fx_texture2D(v_color0, v_uv))
+        assign(mut g, symbol("gl_FragDepth"), component(fx_texture2D(v_depth0, v_uv),"r"))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}
+
+fn film_vertex()->str {
+    let g=Shader{}
+    let v_uv=interface_var(mut g,"varying","vec2","uv")
+    shader_fn(mut g,"void","main",[])
+    {
+        assign(mut g, symbol("gl_Position"), symbol("gl_Vertex"))
+        assign(mut g, v_uv, plus(times(component(symbol("gl_Vertex"),"xy"), lit(0.5)), lit(0.5)))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}
+
+fn film_fragment()->str {
+    let g=Shader{}
+    let v_scene=interface_var(mut g,"uniform","sampler2D","scene")
+    let v_depthMap=interface_var(mut g,"uniform","sampler2D","depthMap")
+    let v_film=interface_var(mut g,"uniform","vec4","film")
+    let v_uv=interface_var(mut g,"varying","vec2","uv")
+    shader_fn(mut g,"float","depth",[argument("vec2","tc")])
+    {
+        let v_tc=symbol("tc")
+        yield_value(mut g, ratio(lit(0.045), minus(lit(1.00015), component(fx_texture2D(v_depthMap, v_tc),"r"))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"float","lum",[argument("vec3","c")])
+    {
+        let v_c=symbol("c")
+        yield_value(mut g, fx_dot(v_c, fx_vec3_3(lit(0.26), lit(0.59), lit(0.15))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"float","hash",[argument("vec2","v")])
+    {
+        let v_v=symbol("v")
+        yield_value(mut g, fx_fract(times(lit(52.982), fx_fract(fx_dot(v_v, fx_vec2_2(lit(0.06711), lit(0.005837)))))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"void","main",[])
+    {
+        let v_dx=variable(mut g, "vec2", "dx", component(v_film,"xy"))
+        let v_c=variable(mut g, "vec3", "c", component(fx_texture2D(v_scene, v_uv),"rgb"))
+        let v_a=variable(mut g, "vec3", "a", component(fx_texture2D(v_scene, minus(v_uv, fx_vec2_2(component(v_dx,"x"), lit(0.0)))),"rgb"))
+        let v_b=variable(mut g, "vec3", "b", component(fx_texture2D(v_scene, plus(v_uv, fx_vec2_2(component(v_dx,"x"), lit(0.0)))),"rgb"))
+        let v_d=variable(mut g, "vec3", "d", component(fx_texture2D(v_scene, minus(v_uv, fx_vec2_2(lit(0.0), component(v_dx,"y")))),"rgb"))
+        let v_e=variable(mut g, "vec3", "e", component(fx_texture2D(v_scene, plus(v_uv, fx_vec2_2(lit(0.0), component(v_dx,"y")))),"rgb"))
+        assign(mut g, v_c, fx_mix(v_c, times(plus(plus(plus(v_a, v_b), v_d), v_e), lit(0.25)), fx_clamp(minus(plus(fx_length(minus(v_a, v_b)), fx_length(minus(v_d, v_e))), lit(0.16)), lit(0.0), lit(0.28))))
+        let v_z=variable(mut g, "float", "z", fx_depth(v_uv))
+        let v_grain=variable(mut g, "float", "grain", fx_hash(component(symbol("gl_FragCoord"),"xy")))
+
+        // Integrate contact shadows along a golden-angle spiral.
+        let v_ao=variable(mut g, "float", "ao", lit(0.0))
+        let v_size=variable(mut g,"float","size",fx_clamp(ratio(lit(0.00104),component(v_dx,"y")),lit(0.65),lit(1.65)))
+        let v_dir=variable(mut g, "vec2", "dir", fx_vec2_2(fx_cos(times(v_grain, lit(6.28))), fx_sin(times(v_grain, lit(6.28)))))
+        let v_i=samples(mut g,14)
+        {
+            let v_t=variable(mut g, "float", "t", ratio(plus(fx_float(v_i), lit(0.5)), lit(14.0)))
+            let v_radius=variable(mut g, "float", "radius", plus(lit(2.0), times(times(v_t, v_t), lit(23.0))))
+            let v_off=variable(mut g, "vec2", "off", times(times(times(v_dir, v_radius), v_size), v_dx))
+            let v_dif=variable(mut g, "float", "dif", minus(lit(1.0), ratio(fx_depth(plus(v_uv, v_off)), v_z)))
+            assign(mut g, v_ao, plus(v_ao, times(fx_smoothstep(lit(0.0009), lit(0.006), v_dif), minus(lit(1.0), fx_smoothstep(lit(0.014), lit(0.12), v_dif)))))
+            assign(mut g, v_dir, times(fx_mat2(negative(lit(0.73737)), negative(lit(0.67549)), lit(0.67549), negative(lit(0.73737))), v_dir))
+        }
+        close_scope(mut g)
+        // Diffuse the lamps through three successively wider circles of light.
+        // The red glass stays luminous even when its green channel is near black.
+        let v_bloom=variable(mut g,"vec3","bloom",fx_vec3_1(lit(0.0)))
+        for step in [1.9f64,3.44,4.85] {
+            let light=variable(mut g,"vec3",if step<2.0 {"core"} else if step<4.0 {"halo"} else {"aura"},component(fx_texture_bias(v_scene,v_uv,plus(lit(step-1.0),v_size)),"rgb"))
+            let hot=fx_max(component(light,"r"),component(light,"b"))
+            let energy=fx_smoothstep(lit(0.69-step*0.073),lit(1.10-step*0.064),hot)
+            assign(mut g,v_bloom,plus(v_bloom,times(times(light,energy),lit(0.208-step*0.01))))
+        }
+        let v_edge=variable(mut g, "vec2", "edge", minus(v_uv, lit(0.5)))
+        let v_vign=variable(mut g, "float", "vign", minus(lit(1.0), times(lit(0.85), fx_dot(v_edge, v_edge))))
+
+        // Focus on the foreground controls or the distant mechanism.
+        let v_blur=variable(mut g, "float", "blur", fx_max(times(component(v_film,"z"), fx_smoothstep(lit(2.5), lit(6.0), v_z)), times(component(v_film,"w"), fx_smoothstep(lit(5.0), lit(9.0), v_z))))
+        when_pixel(mut g, higher(v_blur, lit(0.01)))
+        {
+            let v_sum=variable(mut g, "vec3", "sum", v_c)
+            let v_tap=variable(mut g, "vec2", "tap", v_dir)
+            let v_i=samples(mut g,12)
+            {
+                let v_rad=variable(mut g, "float", "rad", times(times(fx_sqrt(plus(fx_float(v_i), lit(0.5))), lit(1.78)), times(v_size,v_blur)))
+                assign(mut g, v_sum, plus(v_sum, component(fx_texture_bias(v_scene, plus(v_uv, times(times(v_tap, v_dx), v_rad)), lit(-1.8)),"rgb")))
+                assign(mut g, v_tap, times(fx_mat2(negative(lit(0.73737)), negative(lit(0.67549)), lit(0.67549), negative(lit(0.73737))), v_tap))
+            }
+            close_scope(mut g)
+            assign(mut g, v_c, fx_mix(v_c, ratio(v_sum, lit(13.0)), fx_sqrt(v_blur)))
+        }
+        close_scope(mut g)
+        assign(mut g, v_c, times(v_c, minus(lit(1.0), times(lit(0.058), v_ao))))
+        // With the CRT in focus, leave its phosphor colors and small letters legible.
+        let v_display=variable(mut g,"float","display",times(component(v_film,"w"),minus(lit(1.0),fx_smoothstep(lit(4.5),lit(6.0),v_z))))
+        let v_dye=variable(mut g,"vec3","dye",fx_max(fx_vec3_1(lit(0.11)),minus(fx_vec3_1(lit(1.0)),times(v_c,lit(0.94)))))
+        assign(mut g,v_c,plus(v_c,times(times(v_bloom,v_dye),minus(lit(1.0),times(v_display,lit(0.69))))))
+        assign(mut g, v_c, plus(times(minus(v_c, lit(0.21)), lit(1.12)), lit(0.21)))
+        assign(mut g, v_c, plus(v_c, times(fx_vec3_3(negative(lit(0.004)), lit(0.006), lit(0.021)), fx_max(lit(0.0), minus(lit(1.0), times(fx_lum(v_c), lit(3.0)))))))
+        assign(mut g, v_c, fx_mix(fx_vec3_1(fx_lum(v_c)), v_c, lit(1.055)))
+        assign(mut g, v_c, plus(times(v_c, v_vign), times(minus(v_grain, lit(0.5)), lit(0.014))))
+        assign(mut g, symbol("gl_FragColor"), fx_vec4_2(v_c, lit(1.0)))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}
+
+fn hall_vertex()->str {
+    let g=Shader{}
+    let v_N=interface_var(mut g,"varying","vec3","N")
+    let v_P=interface_var(mut g,"varying","vec3","P")
+    let v_local=interface_var(mut g,"varying","vec3","local")
+    let v_material=interface_var(mut g,"varying","vec4","material")
+    let v_eye=interface_var(mut g,"uniform","vec4","eye")
+    let v_clockData=interface_var(mut g,"uniform","vec4","clockData")
+    shader_fn(mut g,"vec3","toHall",[argument("vec3","p")])
+    {
+        let v_p=symbol("p")
+        let v_cp=variable(mut g, "float", "cp", fx_cos(component(v_eye,"w")))
+        let v_sp=variable(mut g, "float", "sp", fx_sin(component(v_eye,"w")))
+        let v_cy=variable(mut g, "float", "cy", fx_cos(component(v_clockData,"w")))
+        let v_sy=variable(mut g, "float", "sy", fx_sin(component(v_clockData,"w")))
+        let v_q=variable(mut g, "vec3", "q", fx_vec3_3(component(v_p,"x"), plus(times(v_cp, component(v_p,"y")), times(v_sp, component(v_p,"z"))), plus(times(negative(v_sp), component(v_p,"y")), times(v_cp, component(v_p,"z")))))
+        yield_value(mut g, fx_vec3_3(minus(times(v_cy, component(v_q,"x")), times(v_sy, component(v_q,"z"))), component(v_q,"y"), plus(times(v_sy, component(v_q,"x")), times(v_cy, component(v_q,"z")))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"void","main",[])
+    {
+        let v_p=variable(mut g, "vec4", "p", times(symbol("gl_ModelViewMatrix"), symbol("gl_Vertex")))
+        assign(mut g, v_P, fx_toHall(component(v_p,"xyz")))
+        assign(mut g, v_local, component(symbol("gl_Vertex"),"xyz"))
+        assign(mut g, v_N, fx_toHall(times(symbol("gl_NormalMatrix"), symbol("gl_Normal"))))
+        assign(mut g, v_material, symbol("gl_Color"))
+        assign(mut g, symbol("gl_Position"), times(symbol("gl_ProjectionMatrix"), v_p))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}
+
+fn hall_fragment()->str {
+    let g=Shader{}
+    let v_N=interface_var(mut g,"varying","vec3","N")
+    let v_P=interface_var(mut g,"varying","vec3","P")
+    let v_local=interface_var(mut g,"varying","vec3","local")
+    let v_material=interface_var(mut g,"varying","vec4","material")
+    let v_eye=interface_var(mut g,"uniform","vec4","eye")
+    let v_clockData=interface_var(mut g,"uniform","vec4","clockData")
+    shader_fn(mut g,"float","hash",[argument("vec2","p")])
+    {
+        let v_p=symbol("p")
+        let v_p3=variable(mut g, "vec3", "p3", fx_fract(times(fx_vec3_1(component(v_p,"xyx")), lit(0.1031))))
+        assign(mut g, v_p3, plus(v_p3, fx_dot(v_p3, plus(component(v_p3,"yzx"), lit(33.33)))))
+        yield_value(mut g, fx_fract(times(plus(component(v_p3,"x"), component(v_p3,"y")), component(v_p3,"z"))))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"float","noise",[argument("vec2","p")])
+    {
+        let v_p=symbol("p")
+        let v_i=variable(mut g, "vec2", "i", fx_floor(v_p))
+        let v_f=variable(mut g, "vec2", "f", fx_fract(v_p))
+        assign(mut g, v_f, times(times(v_f, v_f), minus(lit(3.0), times(lit(2.0), v_f))))
+        yield_value(mut g, fx_mix(fx_mix(fx_hash(v_i), fx_hash(plus(v_i, fx_vec2_2(lit(1.0), lit(0.0)))), component(v_f,"x")), fx_mix(fx_hash(plus(v_i, fx_vec2_2(lit(0.0), lit(1.0)))), fx_hash(plus(v_i, fx_vec2_2(lit(1.0), lit(1.0)))), component(v_f,"x")), component(v_f,"y")))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"float","spec",[argument("vec3","n"),argument("vec3","h"),argument("float","gloss")])
+    {
+        let v_n=symbol("n")
+        let v_h=symbol("h")
+        let v_gloss=symbol("gloss")
+        yield_value(mut g, fx_pow(fx_max(lit(0.0), fx_dot(v_n, v_h)), v_gloss))
+    }
+    close_scope(mut g)
+    shader_fn(mut g,"void","main",[])
+    {
+        let v_n=variable(mut g, "vec3", "n", fx_normalize(v_N))
+        let v_V=variable(mut g, "vec3", "V", fx_normalize(negative(v_P)))
+        when_pixel(mut g, lower(fx_dot(v_n, v_V), lit(0.0)))
+        {
+            assign(mut g, v_n, negative(v_n))
+        }
+        close_scope(mut g)
+        let v_id=variable(mut g, "float", "id", fx_floor(plus(times(component(v_material,"a"), lit(10.0)), lit(0.5))))
+        let v_col=variable(mut g, "vec3", "col", component(v_material,"rgb"))
+        let v_dist=variable(mut g, "float", "dist", fx_length(v_P))
+        let v_fres=variable(mut g, "float", "fres", fx_pow(minus(lit(1.0), fx_clamp(fx_dot(v_V, v_n), lit(0.0), lit(1.0))), lit(3.0)))
+        let v_q=variable(mut g, "vec2", "q", plus(plus(times(component(v_local,"xy"), lit(1.2)), times(component(v_local,"yz"), fx_vec2_2(lit(0.32), lit(0.77)))), times(component(v_local,"zx"), fx_vec2_2(lit(0.44), lit(0.14)))))
+
+        // Combine brass tarnish, directional scratches and fine grain in object space.
+        let v_spots=variable(mut g, "float", "spots", fx_noise(plus(times(v_q, lit(8.6)), lit(7.93))))
+        let v_scratches=variable(mut g, "float", "scratches", fx_noise(fx_vec2_2(times(component(v_q,"x"), lit(3.0)), times(component(v_q,"y"), lit(100.0)))))
+        let v_grains=variable(mut g, "float", "grains", fx_noise(times(v_q, lit(135.0))))
+        let v_patina=variable(mut g, "float", "patina", plus(plus(times(v_spots, lit(0.5)), times(v_scratches, lit(0.24))), times(v_grains, lit(0.26))))
+        let v_R=variable(mut g, "vec3", "R", fx_reflect(negative(v_V), v_n))
+        let v_y=variable(mut g, "float", "y", component(v_R,"y"))
+        let v_key=variable(mut g, "vec3", "key", fx_normalize(fx_vec3_3(negative(lit(0.54)), lit(0.81), lit(0.36))))
+        let v_fill=variable(mut g, "vec3", "fill", fx_normalize(fx_vec3_3(lit(0.72), lit(0.45), negative(lit(0.5)))))
+        let v_diff=variable(mut g, "float", "diff", fx_max(lit(0.0), fx_dot(v_n, v_key)))
+        let v_metal=variable(mut g, "float", "metal", choose_value(either(same(v_id, lit(0.0)), same(v_id, lit(2.0))), lit(1.0), lit(0.24)))
+        let v_sheen=variable(mut g, "float", "sheen", times(fx_smoothstep(lit(0.31), lit(0.66), v_y), minus(lit(1.0), fx_smoothstep(lit(0.79), lit(0.97), v_y))))
+        let v_strip=variable(mut g, "float", "strip", times(fx_smoothstep(lit(0.8), lit(0.96), fx_abs(component(v_R,"x"))), lit(0.52)))
+        let v_groove=variable(mut g, "float", "groove", times(fx_sin(times(component(v_q,"y"), lit(410.0))), lit(0.022)))
+        let v_wp=variable(mut g, "vec3", "wp", plus(v_P, component(v_eye,"xyz")))
+
+        // Place skylights and red conduit reflections in hall coordinates.
+        let v_skylight=variable(mut g, "float", "skylight", times(fx_smoothstep(lit(0.0), lit(0.83), fx_cos(times(plus(component(v_wp,"z"), times(lit(0.38), component(v_wp,"y"))), lit(0.524)))), minus(lit(1.0), fx_smoothstep(lit(2.0), lit(11.0), fx_abs(plus(plus(component(v_wp,"x"), times(component(v_wp,"y"), lit(0.32))), lit(1.0)))))))
+        let v_spill=variable(mut g, "float", "spill", times(fx_exp(minus(times(negative(lit(0.49)), fx_abs(minus(fx_abs(component(v_wp,"x")), lit(4.68)))), times(lit(0.86), fx_abs(plus(component(v_wp,"y"), lit(0.3)))))), fx_smoothstep(negative(lit(12.0)), negative(lit(5.0)), component(v_wp,"z"))))
+        let v_shine=variable(mut g, "vec3", "shine", times(fx_vec3_3(lit(0.65), lit(0.77), lit(1.0)), plus(times(v_sheen, lit(0.72)), times(v_strip, lit(0.66)))))
+        assign(mut g, v_shine, plus(v_shine, times(fx_vec3_3(lit(1.0), lit(0.73), lit(0.44)), plus(times(lit(0.22), fx_exp(times(negative(lit(40.0)), fx_abs(minus(v_y, lit(0.12)))))), times(lit(0.48), fx_exp(times(negative(lit(60.0)), fx_abs(plus(v_y, lit(0.52))))))))))
+        assign(mut g, v_shine, plus(v_shine, times(times(fx_vec3_3(lit(1.0), lit(0.12), lit(0.05)), lit(0.31)), fx_exp(times(negative(lit(29.0)), fx_abs(minus(component(v_R,"x"), lit(0.72))))))))
+        let v_sky=variable(mut g, "vec3", "sky", times(fx_vec3_3(lit(0.46), lit(0.59), lit(0.8)), plus(lit(0.2), times(lit(0.37), component(v_n,"y")))))
+        let v_amb=variable(mut g, "vec3", "amb", plus(fx_vec3_3(lit(0.184), lit(0.133), lit(0.11)), times(v_sky, lit(0.55))))
+        assign(mut g, v_amb, plus(v_amb, plus(times(fx_vec3_3(lit(0.12), lit(0.21), lit(0.34)), v_skylight), times(fx_vec3_3(lit(0.31), lit(0.031), lit(0.023)), v_spill))))
+        let v_hv=variable(mut g, "vec3", "hv", fx_normalize(plus(v_V, v_key)))
+        let v_gloss=variable(mut g, "float", "gloss", times(fx_mix(lit(30.0), lit(125.0), v_metal), plus(lit(0.72), times(v_patina, lit(0.52)))))
+        let v_gleam=variable(mut g, "vec3", "gleam", times(fx_vec3_3(lit(0.93), lit(0.94), lit(1.0)), plus(times(lit(0.38), fx_spec(v_n, v_hv, lit(10.0))), times(lit(1.15), fx_spec(v_n, v_hv, v_gloss)))))
+        assign(mut g, v_gleam, plus(v_gleam, times(fx_vec3_3(lit(1.0), lit(0.7), lit(0.41)), fx_spec(v_n, fx_normalize(plus(v_fill, v_V)), lit(40.0)))))
+        assign(mut g, v_gleam, plus(v_gleam, times(fx_vec3_3(lit(0.84), lit(0.16), lit(0.09)), fx_spec(v_n, fx_normalize(plus(fx_vec3_3(negative(lit(0.28)), negative(lit(0.94)), lit(0.15)), v_V)), lit(65.0)))))
+        let v_c=variable(mut g, "vec3", "c", times(v_col, plus(plus(v_amb, times(fx_vec3_3(lit(0.74), lit(0.73), lit(0.72)), v_diff)), times(fx_max(fx_dot(v_fill, v_n), lit(0.0)), fx_vec3_3(lit(0.41), lit(0.28), lit(0.16))))))
+        assign(mut g, v_c, plus(v_c, times(times(v_shine, fx_mix(fx_vec3_1(lit(0.34)), times(v_col, lit(1.25)), v_metal)), plus(lit(0.42), times(lit(0.64), v_metal)))))
+        assign(mut g, v_c, plus(v_c, times(v_gleam, fx_mix(fx_vec3_1(lit(0.26)), plus(times(v_col, lit(0.72)), lit(0.09)), v_metal))))
+        assign(mut g, v_c, plus(v_c, times(times(fx_vec3_3(lit(0.28), lit(0.26), lit(0.27)), v_fres), plus(lit(0.37), fx_max(component(v_n,"y"), lit(0.0))))))
+        assign(mut g, v_c, times(v_c, plus(plus(lit(0.68), times(lit(0.48), v_patina)), v_groove)))
+        let v_toLamp=variable(mut g, "vec3", "toLamp", minus(fx_vec3_3(times(lit(4.23), fx_sign(component(v_wp,"x"))), lit(0.48), choose_value(lower(component(v_wp,"z"), negative(lit(2.67))), negative(lit(6.76)), lit(1.4))), v_wp))
+        let v_light=variable(mut g, "float", "light", ratio(fx_max(fx_dot(v_n, fx_normalize(v_toLamp)), lit(0.0)), plus(lit(1.0), times(lit(0.67), fx_dot(v_toLamp, v_toLamp)))))
+        assign(mut g, v_c, plus(v_c, times(times(v_light, plus(times(lit(0.55), v_col), lit(0.18))), fx_vec3_3(lit(0.85), lit(0.44), lit(0.19)))))
+        let v_rimLight=variable(mut g, "float", "rimLight", fx_max(lit(0.0), fx_dot(v_n, fx_normalize(fx_vec3_3(negative(lit(0.1)), lit(0.71), negative(lit(0.84)))))))
+        assign(mut g, v_c, plus(v_c, times(times(fx_vec3_3(lit(0.26), lit(0.48), lit(0.68)), v_rimLight), v_fres)))
+        assign(mut g, v_c, plus(v_c, times(times(v_spill, fx_vec3_3(lit(0.31), lit(0.019), lit(0.012))), plus(plus(times(v_fres, lit(0.69)), lit(0.18)), times(lit(0.46), fx_spec(v_n, v_hv, lit(32.0)))))))
+        assign(mut g, v_c, times(v_c, plus(plus(lit(0.86), times(lit(0.18), fx_smoothstep(negative(lit(0.5)), lit(0.7), component(v_n,"y")))), times(lit(0.068), v_skylight))))
+        assign(mut g, v_c, minus(v_c, times(fx_max(minus(v_c, lit(0.78)), fx_vec3_1(lit(0.0))), lit(0.59))))
+        when_pixel(mut g, same(v_id, lit(4.0)))
+        {
+            assign(mut g, v_c, times(v_col, lit(1.14)))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_id, lit(5.0)))
+        {
+            assign(mut g, v_c, plus(fx_vec3_3(lit(1.1), lit(0.025), lit(0.045)), times(fx_vec3_3(lit(0.06), lit(0.09), lit(0.055)), component(v_clockData,"x"))))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_id, lit(6.0)))
+        {
+            assign(mut g, v_c, v_col)
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_id, lit(7.0)))
+        {
+            let v_phase=variable(mut g, "float", "phase", fx_fract(minus(times(component(v_local,"z"), lit(7.0)), component(v_clockData,"y"))))
+            let v_pulse=variable(mut g, "float", "pulse", times(fx_smoothstep(lit(0.16), lit(0.21), v_phase), minus(lit(1.0), fx_smoothstep(lit(0.43), lit(0.51), v_phase))))
+            assign(mut g, v_c, plus(fx_vec3_3(lit(0.34), lit(0.012), lit(0.043)), times(fx_vec3_3(lit(0.84), lit(0.04), lit(0.08)), v_pulse)))
+            assign(mut g, v_c, plus(v_c, times(fx_vec3_3(lit(0.89), lit(0.7), lit(0.74)), plus(plus(plus(times(v_fres, lit(0.77)), times(fx_spec(v_n, v_hv, lit(44.0)), lit(0.75))), times(v_sheen, lit(0.44))), times(lit(0.42), fx_exp(times(negative(lit(32.0)), fx_abs(minus(v_y, lit(0.06))))))))))
+        }
+        close_scope(mut g)
+        when_pixel(mut g, same(v_id, lit(8.0)))
+        {
+            assign(mut g, v_c, times(v_col, lit(1.22)))
+        }
+        close_scope(mut g)
+        let v_mist=variable(mut g, "float", "mist", minus(lit(1.0), fx_exp(times(negative(fx_max(minus(v_dist, lit(9.0)), lit(0.0))), lit(0.021)))))
+        let v_air=variable(mut g, "vec3", "air", fx_mix(fx_vec3_3(lit(0.066), lit(0.095), lit(0.139)), fx_vec3_3(lit(0.47), lit(0.596), lit(0.735)), fx_smoothstep(negative(lit(0.3)), lit(0.72), negative(component(v_V,"y")))))
+        let v_shafts=variable(mut g, "float", "shafts", plus(fx_smoothstep(lit(0.15), lit(0.9), plus(lit(0.5), times(lit(0.5), fx_sin(plus(times(component(v_V,"x"), lit(27.0)), times(component(v_V,"y"), lit(14.0))))))), times(lit(0.5), fx_smoothstep(lit(0.6), lit(0.96), fx_noise(plus(component(times(component(v_V,"xy"), fx_vec2_2(lit(13.0), lit(7.0))),"xx"), times(component(v_V,"y"), lit(6.0))))))))
+        assign(mut g, v_air, plus(v_air, times(times(fx_vec3_3(lit(0.22), lit(0.25), lit(0.28)), v_shafts), fx_max(lit(0.0), plus(negative(component(v_V,"y")), lit(0.31))))))
+        let v_k=variable(mut g, "float", "k", plus(component(v_V,"x"), times(lit(0.47), component(v_V,"y"))))
+        let v_shaft=variable(mut g, "float", "shaft", plus(plus(times(fx_pow(fx_max(lit(0.0), fx_sin(plus(times(lit(19.0), v_k), lit(0.4)))), lit(2.0)), lit(0.56)), times(lit(0.39), fx_noise(fx_vec2_2(times(v_k, lit(36.0)), times(v_k, lit(5.0)))))), lit(0.12)))
+        let v_beam=variable(mut g, "vec3", "beam", times(times(fx_vec3_3(lit(0.86), lit(0.91), lit(1.0)), v_shaft), fx_pow(fx_max(lit(0.0), fx_dot(negative(v_V), fx_normalize(fx_vec3_3(negative(lit(0.54)), lit(0.39), negative(lit(1.0)))))), lit(7.0))))
+        assign(mut g, v_c, plus(v_c, times(times(v_beam, fx_smoothstep(lit(9.0), lit(46.0), v_dist)), lit(0.68))))
+        let v_well=variable(mut g, "float", "well", fx_smoothstep(lit(8.0), lit(36.0), minus(negative(component(v_P,"y")), component(v_eye,"y"))))
+        assign(mut g, v_c, plus(v_c, times(times(times(fx_vec3_3(lit(0.23), lit(0.026), lit(0.011)), fx_exp(times(negative(lit(0.28)), fx_abs(plus(plus(component(v_P,"y"), component(v_eye,"y")), lit(0.48)))))), fx_max(lit(0.0), negative(component(v_n,"y")))), fx_smoothstep(lit(1.0), lit(8.0), v_dist))))
+        assign(mut g, v_c, fx_mix(v_c, v_air, v_mist))
+
+        // Accumulate dust in the slanting bands between the roof trusses.
+        let v_ray=variable(mut g, "vec3", "ray", fx_normalize(v_P))
+        let v_range=variable(mut g, "float", "range", fx_min(lit(54.0), v_dist))
+        let v_t0=variable(mut g, "float", "t0", plus(lit(0.5), times(fx_hash(fx_floor(component(symbol("gl_FragCoord"),"xy"))), lit(0.34))))
+        let v_haze=variable(mut g, "float", "haze", lit(0.0))
+        let v_j=samples(mut g,9)
+        {
+            let v_p=variable(mut g, "vec3", "p", plus(component(v_eye,"xyz"), ratio(times(times(v_range, v_ray), plus(v_t0, fx_float(v_j))), lit(9.0))))
+            let v_window=variable(mut g, "float", "window", fx_abs(plus(minus(component(v_p,"x"), times(lit(0.51), minus(lit(20.0), component(v_p,"y")))), lit(4.1))))
+            let v_slit=variable(mut g, "float", "slit", fx_abs(minus(fx_fract(times(plus(plus(component(v_p,"z"), times(lit(0.34), component(v_p,"y"))), lit(3.0)), lit(0.083333))), lit(0.5))))
+            assign(mut g, v_haze, plus(v_haze, times(times(minus(lit(1.0), fx_smoothstep(lit(0.95), lit(3.65), v_window)), minus(lit(1.0), fx_smoothstep(lit(0.18), lit(0.36), v_slit))), fx_smoothstep(negative(lit(4.0)), lit(8.0), component(v_p,"y")))))
+        }
+        close_scope(mut g)
+        assign(mut g, v_c, plus(v_c, times(times(times(fx_vec3_3(lit(0.148), lit(0.222), lit(0.303)), v_haze), v_range), lit(0.008))))
+        assign(mut g, v_c, fx_mix(v_c, fx_vec3_3(lit(0.075), lit(0.081), lit(0.113)), times(v_well, lit(0.86))))
+        assign(mut g, v_c, plus(v_c, times(times(fx_vec3_3(lit(0.19), lit(0.24), lit(0.31)), fx_pow(fx_max(lit(0.0), fx_dot(negative(v_V), fx_normalize(fx_vec3_3(negative(lit(0.63)), lit(0.43), negative(lit(1.0)))))), lit(16.0))), fx_smoothstep(lit(9.0), lit(75.0), v_dist))))
+        assign(mut g, symbol("gl_FragColor"), fx_vec4_2(v_c, lit(1.0)))
+    }
+    close_scope(mut g)
+    g.text.clone()
+}

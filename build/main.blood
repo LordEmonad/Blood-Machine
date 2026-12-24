@@ -1,0 +1,73 @@
+namespace forge
+
+// Build from a fresh package for each target. The compiler may be on PATH
+// or selected with BLOOD_EXE. No shell command strings are evaluated.
+struct BuildError { reason:str }
+
+fn say(message:str) needs {std.sys.Stdio} fails {std.sys.IoError} {
+    std.sys.Stdio.write_out("$message\n")?
+}
+fn require_ok(ok:bool,reason:str) fails {BuildError} {
+    if !ok {fail BuildError{reason:reason.clone()}}
+}
+fn command(dir:str,tool:str,args:[str])->std.sys.Command {
+    let cmd=std.sys.command(tool)
+    std.sys.in_dir(mut cmd,dir)
+    for arg in args {std.sys.arg(mut cmd,arg)}
+    cmd
+}
+fn batch(jobs:Vec<std.sys.Command>) needs {std.sys.Process,std.sys.Stdio} fails {std.sys.IoError,BuildError} {
+    let outputs=std.sys.run_batch(jobs,4)?
+    for out in outputs {
+        std.sys.Stdio.write_out(out.stdout)?
+        std.sys.Stdio.write_out(out.stderr)?
+        require_ok(out.status==std.sys.Exit.Code{code:0},"Tool failed")?
+    }
+}
+fn execute(dir:str,tool:str,args:[str])->str needs {std.sys.Process,std.sys.Stdio} fails {std.sys.IoError,BuildError} {
+    let jobs:Vec<std.sys.Command>=[]
+    jobs.push(command(dir,tool,args))
+    let outputs=std.sys.run_batch(jobs,1)?
+    let out=outputs[0]
+    std.sys.Stdio.write_out(out.stdout)?
+    std.sys.Stdio.write_out(out.stderr)?
+    require_ok(out.status==std.sys.Exit.Code{code:0},"$tool failed in $dir")?
+    out.stdout.clone()
+}
+fn sources(folder:str,dir:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let files=std.sys.Fs.list(folder)?
+    for entry in files {
+        let file=entry.name
+        if file.ends_with(".blood") && file!=".blood" {
+            let data=std.sys.Fs.read("$folder/$file")?
+            std.sys.Fs.write("$dir/$file",data)?
+        }
+    }
+}
+
+pub fn main() needs {std.sys.Stdio,std.sys.Process,std.sys.Fs,std.sys.Env} fails {std.sys.IoError,BuildError,std.Malformed} {
+    let compiler=try {std.os.env("BLOOD_EXE")?} catch {std.NotFound=>"blood.exe"}
+    let tmp=std.r#test.TempDir.with_prefix("bm32-")?
+    let dir=tmp.path()
+    defer std.r#test.TempDir.close_quiet(move tmp)
+    let _=execute(dir,compiler,["--version"])?
+    compile_mark(dir)?
+    cartridge(compiler,dir,"arcade","../cartridges","run_board")?
+    cartridge(compiler,dir,"blooddoom","../doom/guest","main")?
+    native("$dir/host",compiler,"../source","machine.main","BloodMachine.exe")?
+    native("$dir/launcher",compiler,"../launcher","launch.main","Play.exe")?
+    let args=std.os.args()
+    let proof=false
+    let episode=false
+    for arg in args {
+        if arg=="--proof" {proof=true}
+        if arg=="--episode" {episode=true}
+    }
+    if proof || episode {verify(dir,episode)?}
+    copy_output("$dir/emo.bmtex","../assets/emo.bmtex")?
+    copy_output("$dir/rom.blood","../source/rom.blood")?
+    copy_output("$dir/blooddoom/guest.bin","../doom/DOOM.rv32")?
+    copy_output("$dir/host/BloodMachine.exe","../BloodMachine.exe")?
+    copy_output("$dir/launcher/Play.exe","../Play DOOM.exe")?
+    say("Built Blood Machine and Play DOOM")?
+}

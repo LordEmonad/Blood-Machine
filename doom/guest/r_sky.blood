@@ -1,0 +1,10 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / r_sky
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_R_InitSkyMap()->u32 needs {Bus,std.Unsafe} {
+    write32(g_skytexturemid,0x640000u32)
+    return 0u32
+}

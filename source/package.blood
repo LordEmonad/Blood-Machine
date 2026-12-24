@@ -1,0 +1,9 @@
+Package {
+    name: "machine"
+    version: "0.6.0"
+    entry: "machine.main"
+    ffi: Ffi {
+        symbols: ["gl*", "wgl*", "Get*", "Set*", "Create*", "ChoosePixelFormat", "SwapBuffers", "ReleaseDC", "DestroyWindow", "IsWindow", "ShowWindow", "TranslateMessage", "PostMessageA", "PeekMessageA", "DispatchMessageA", "ScreenToClient", "LoadCursorA", "RegisterClassA", "DefWindowProcA", "Sleep", "FreeConsole", "MessageBoxA", "QueryPerformance*", "AdjustWindowRect", "SelectObject", "DeleteObject", "waveOut*","GlobalAlloc","GlobalFree","RtlMoveMemory","WriteFile","CloseHandle","@indirect"]
+        windows: Link { libs: ["winmm","opengl32","user32","kernel32","gdi32"] }
+    }
+}

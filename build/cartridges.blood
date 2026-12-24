@@ -1,0 +1,110 @@
+namespace forge
+
+// Blood 0.0.22 provides a 32-bit LLVM frontend. Keep only the program
+// modules and constants. Clang selects the actual RV32IM target and ABI.
+struct ObjectSet {
+    start:str="", names:Vec<str>=[], faults:Vec<str>=[]
+}
+fn adapt(dir:str,file:str,package:str,entry:str,mut objects:ObjectSet)
+    needs {std.sys.Fs} fails {std.sys.IoError,std.Malformed} {
+    let text=std.sys.Fs.read_text("$dir/ir/$file")?
+    let dollar=""
+    dollar.push_byte(36)
+    let prefix="@blood${dollar}${package}_$package."
+    let keep=file.contains("const_shard") || file.ends_with("-entry.ll") ||
+        (file.contains("shard_std_") && text.contains("ffi_ptr_nonnull"))
+    if !keep && !text.contains(prefix) {return}
+    let result=""
+    let lines=text.lines()
+    for line in lines {
+        if line.starts_with("target ") {continue}
+        if line.starts_with("attributes ") {
+            let attributes=line.split(" ")
+            for item in attributes {
+                if !item.starts_with("\"target-") {result.push(item);result.push(" ")}
+            }
+            result.push("\n")
+            continue
+        }
+        if line.starts_with("define ") && line.contains(prefix) {
+            keep=true
+            if line.contains("${prefix}${entry}$dollar") && !line.contains("available_externally") {
+                objects.start=line.split("@")[1].split("(")[0].clone()
+                // Single-shard packages may give the entry internal visibility.
+                result.push(line.replace("define internal ","define hidden "))
+                result.push("\n")
+                continue
+            }
+        }
+        if line.starts_with("declare ") && line.contains("@__blood_trap_") {
+            let name=line.split("@")[1].split("(")[0].clone()
+            let found=false
+            for known in objects.faults {if known==name {found=true}}
+            if !found {objects.faults.push(move name)}
+        }
+        result.push(line)
+        result.push("\n")
+    }
+    if keep {
+        std.sys.write_text("$dir/$file",result)?
+        objects.names.push(file.clone())
+    }
+}
+fn compile_modules(dir:str,objects:ObjectSet) needs {std.sys.Process,std.sys.Stdio} fails {std.sys.IoError,BuildError} {
+    let jobs:Vec<std.sys.Command>=[]
+    for name in objects.names {
+        jobs.push(command(dir,"clang.exe",["--target=riscv32-unknown-elf","-march=rv32im","-mabi=ilp32",
+            "-msmall-data-limit=0","-mno-strict-align","-ffunction-sections","-fdata-sections",
+            "-Wno-override-module","-O3","-x","ir","-c",name.clone(),"-o","$name.o"]))
+    }
+    batch(jobs)?
+}
+fn link(dir:str,objects:ObjectSet) needs {std.sys.Process,std.sys.Stdio,std.sys.Fs} fails {std.sys.IoError,BuildError} {
+    // Place the Blood entry point first. The four device vectors are serviced
+    // by the CPU in source/rv.blood. There is no native startup object.
+    std.sys.write_text("$dir/entry.txt","${objects.start}\n")?
+    let args:Vec<str>=["-m","elf32lriscv","--gc-sections","-Ttext=0x10000",
+        "--symbol-ordering-file=entry.txt","-e",objects.start.clone(),
+        "--defsym=rv_trap=0xff0000","--defsym=memcpy=0xff0004","--defsym=memmove=0xff0004",
+        "--defsym=memset=0xff0008","-o","guest.elf"]
+    for fault in objects.faults {args.push("--defsym=$fault=0xff000c")}
+    for name in objects.names {args.push("$name.o")}
+    let _=execute(dir,"ld.lld.exe",args)?
+    let elf=std.sys.Fs.read("$dir/guest.elf")?
+    require_ok(elf.len()>52 && elf[4]==1 && elf[5]==1 && elf[18]==243 &&
+        elf[24]==0 && elf[25]==0 && elf[26]==1 && elf[27]==0,"Wrong CPU or entry address")?
+    let _=execute(dir,"llvm-objcopy.exe",["-O","binary","guest.elf","guest.bin"])?
+}
+fn make_rom(image:[u8])->str {
+    let hex="0123456789ABCDEF"
+    let text="namespace machine\n// Built by forge from cartridges/*.blood\nfn rom_hex()->str {\n    \""
+    for b in image {
+        text.push_byte(hex.byte(b.to_u64()/16))
+        text.push_byte(hex.byte(b.to_u64()%16))
+    }
+    text.push("\"\n}\n")
+    text
+}
+fn cartridge(compiler:str,base:str,package:str,folder:str,entry:str)
+    needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed,BuildError} {
+    let dir="$base/$package"
+    say("Building $package for BM-32")?
+    std.sys.Fs.create_dir(dir)?
+    sources(folder,dir)?
+    let _=execute(dir,compiler,["check","--all-errors"])?
+    if package=="blooddoom" {let _=execute(dir,compiler,["test"])?}
+    let _=execute(dir,compiler,["build","$package.main","--target","wasm32-unknown","--emit","ir","--release","-o","ir"])?
+    let objects=ObjectSet{}
+    let files=std.sys.Fs.list("$dir/ir")?
+    for file in files {
+        if file.name.ends_with(".ll") {adapt(dir,file.name,package,entry,mut objects)?}
+    }
+    std.slice.sort(mut objects.names)
+    require_ok(objects.start.len()>0,"Missing $entry in $package")?
+    compile_modules(dir,objects)?
+    link(dir,objects)?
+    let image=std.sys.Fs.read("$dir/guest.bin")?
+    require_ok(image.len()>4 && image.len()<0x16fff0,"Cartridge overlaps RAM")?
+    if package=="arcade" {std.sys.write_text("$base/rom.blood",make_rom(image))?}
+    say("$package / ${image.len()} bytes / ${objects.names.len()} modules")?
+}

@@ -1,0 +1,1484 @@
+namespace blooddoom
+
+// Adapted from linuxdoom 1.10 / p_switch
+// Copyright id Software, Inc.  GPL version 2. See LICENSE.TXT.
+
+@overflow(wrap)
+fn d_P_InitSwitchList()->u32 needs {Bus,std.Unsafe} {
+    let v_switch_select33=0u32
+    let v_i_0=0u32
+    let v_index_0=0u32
+    let v_arrayidx=0u32
+    let v12=0u32
+    let v_index_1=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v0=read32(g_gamemode)
+                let v_switch_selectcmp=flag(v0==2u32)
+                let v_switch_select=if v_switch_selectcmp!=0 {3u32}else{1u32}
+                let v_switch_selectcmp32=flag(v0==1u32)
+                v_switch_select33=if v_switch_selectcmp32!=0 {2u32}else{v_switch_select}
+                let next_v_i_0=0u32
+                let next_v_index_0=0u32
+                v_i_0=next_v_i_0
+                v_index_0=next_v_index_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==50u32)
+                if v_exitcond_not!=0 {
+                    section=7
+                    continue
+                } else {
+                    v_arrayidx=(g_alphSwitchList+v_i_0*20u32)
+                    let v_episode5=(v_arrayidx+18u32)
+                    v12=read16(v_episode5)
+                    let v_tobool_not=flag(v12==0u32)
+                    if v_tobool_not!=0 {
+                        let v_div=((v_index_0).to_i32()/(2u32).to_i32()).to_u32()
+                        write32(g_numswitches,v_div)
+                        let v_arrayidx7=(g_switchlist+v_index_0*4u32)
+                        write32(v_arrayidx7,0xffffffffu32)
+                        section=7
+                        continue
+                    } else {
+                        let v_conv=(v12).to_i16().to_i32().to_u32()
+                        let v_cmp11_not=flag((v_switch_select33).to_i32()<(v_conv).to_i32())
+                        if v_cmp11_not!=0 {
+                            let next_v_index_1=v_index_0
+                            v_index_1=next_v_index_1
+                            section=6
+                            continue
+                        } else {
+                            let v_call=d_R_TextureNumForName(v_arrayidx)
+                            let v_inc=(v_index_0+1u32)
+                            let v_arrayidx15=(g_switchlist+v_index_0*4u32)
+                            write32(v_arrayidx15,v_call)
+                            let v_name2=(v_arrayidx+9u32)
+                            let v_call18=d_R_TextureNumForName(v_name2)
+                            let v_inc19=(v_index_0+2u32)
+                            let v_arrayidx20=(g_switchlist+v_inc*4u32)
+                            write32(v_arrayidx20,v_call18)
+                            let next_v_index_1=v_inc19
+                            v_index_1=next_v_index_1
+                            section=6
+                            continue
+                        }
+                    }
+                }
+            }
+            6=>{
+                let v_inc22=(v_i_0+1u32)
+                let next_v_i_0=v_inc22
+                let next_v_index_0=v_index_1
+                v_i_0=next_v_i_0
+                v_index_0=next_v_index_0
+                section=1
+                continue
+            }
+            7=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_StartButton(arg_line:u32,arg_w:u32,arg_texture:u32,arg_time:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_i_0=0u32
+    let v_arrayidx=0u32
+    let v_i_1=0u32
+    let v_arrayidx7=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            1=>{
+                let v_exitcond_not=flag(v_i_0==16u32)
+                if v_exitcond_not!=0 {
+                    let next_v_i_1=0u32
+                    v_i_1=next_v_i_1
+                    section=5
+                    continue
+                } else {
+                    v_arrayidx=(g_buttonlist+v_i_0*20u32)
+                    let v_btimer=(v_arrayidx+12u32)
+                    let v10=read32(v_btimer)
+                    let v_tobool_not=flag(v10==0u32)
+                    if v_tobool_not!=0 {
+                        section=4
+                        continue
+                    } else {
+                        let v13=read32(v_arrayidx)
+                        let v_cmp3=flag(v13==arg_line)
+                        if v_cmp3!=0 {
+                            section=9
+                            continue
+                        } else {
+                            section=4
+                            continue
+                        }
+                    }
+                }
+            }
+            4=>{
+                let v_inc=(v_i_0+1u32)
+                let next_v_i_0=v_inc
+                v_i_0=next_v_i_0
+                section=1
+                continue
+            }
+            5=>{
+                let v_exitcond37_not=flag(v_i_1==16u32)
+                if v_exitcond37_not!=0 {
+                    let _=d_I_Error(g__str_881,0u32,0u32,0u32)
+                    let _=Bus.trap(23,0,0,0,0,0,0,0)
+                    return 0u32
+                } else {
+                    v_arrayidx7=(g_buttonlist+v_i_1*20u32)
+                    let v_btimer8=(v_arrayidx7+12u32)
+                    let v23=read32(v_btimer8)
+                    let v_tobool9_not=flag(v23==0u32)
+                    let v_inc21=(v_i_1+1u32)
+                    if v_tobool9_not!=0 {
+                        let v_btimer8_le=(v_arrayidx7+12u32)
+                        write32(v_arrayidx7,arg_line)
+                        let v_where=(v_arrayidx7+4u32)
+                        write32(v_where,arg_w)
+                        let v_btexture=(v_arrayidx7+8u32)
+                        write32(v_btexture,arg_texture)
+                        write32(v_btimer8_le,arg_time)
+                        let v_frontsector=(arg_line+48u32)
+                        let v35=read32(v_frontsector)
+                        let v_soundorg=(v35+44u32)
+                        let v_soundorg18=(v_arrayidx7+16u32)
+                        write32(v_soundorg18,v_soundorg)
+                        section=9
+                        continue
+                    } else {
+                        let next_v_i_1=v_inc21
+                        v_i_1=next_v_i_1
+                        section=5
+                        continue
+                    }
+                }
+            }
+            9=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_ChangeSwitchTexture(arg_line:u32,arg_useAgain:u32)->u32 needs {Bus,std.Unsafe} {
+    let v_tobool_not=0u32
+    let v_special=0u32
+    let v_cmp=0u32
+    let v_sidenum=0u32
+    let v_conv=0u32
+    let v_conv6=0u32
+    let v_conv11=0u32
+    let v_smax=0u32
+    let v_i_0=0u32
+    let v_arrayidx19=0u32
+    let v34=0u32
+    let v__sink=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                v_tobool_not=flag(arg_useAgain==0u32)
+                v_special=(arg_line+18u32)
+                if v_tobool_not!=0 {
+                    write16(v_special,0u32)
+                    let next_v_cmp=23u32
+                    v_cmp=next_v_cmp
+                    section=3
+                    continue
+                } else {
+                    let v__pre=read16(v_special)
+                    let v6=flag(v__pre==11u32)
+                    let v7=if v6!=0 {24u32}else{23u32}
+                    let next_v_cmp=v7
+                    v_cmp=next_v_cmp
+                    section=3
+                    continue
+                }
+            }
+            3=>{
+                let v12=read32(g_sides)
+                v_sidenum=(arg_line+22u32)
+                let v14=read16(v_sidenum)
+                let v_idxprom=(v14).to_i16().to_i32().to_u32()
+                let v_arrayidx1=(v12+v_idxprom*20u32)
+                let v_toptexture=(v_arrayidx1+8u32)
+                let v18=read16(v_toptexture)
+                v_conv=(v18).to_i16().to_i32().to_u32()
+                let v_midtexture=(v_arrayidx1+12u32)
+                let v21=read16(v_midtexture)
+                v_conv6=(v21).to_i16().to_i32().to_u32()
+                let v_bottomtexture=(v_arrayidx1+10u32)
+                let v24=read16(v_bottomtexture)
+                v_conv11=(v24).to_i16().to_i32().to_u32()
+                let v26=read32(g_numswitches)
+                let v_mul=(v26<<1u32)
+                v_smax=smax(v_mul,0u32)
+                let next_v_i_0=0u32
+                v_i_0=next_v_i_0
+                section=4
+                continue
+            }
+            4=>{
+                let v_exitcond_not=flag(v_i_0==v_smax)
+                if v_exitcond_not!=0 {
+                    section=13
+                    continue
+                } else {
+                    v_arrayidx19=(g_switchlist+v_i_0*4u32)
+                    v34=read32(v_arrayidx19)
+                    let v_cmp20=flag(v34==v_conv)
+                    if v_cmp20!=0 {
+                        let v37=read32((g_buttonlist+16u32))
+                        let _=d_S_StartSound(v37,v_cmp)
+                        let v_xor=(v_i_0^1u32)
+                        let v_arrayidx23=(g_switchlist+v_xor*4u32)
+                        let v41=read32(v_arrayidx23)
+                        let v_conv24=(v41&65535u32)
+                        let v43=read32(g_sides)
+                        let v44=read16(v_sidenum)
+                        let v_idxprom27=(v44).to_i16().to_i32().to_u32()
+                        let v_toptexture29=((v43+8u32)+v_idxprom27*20u32)
+                        write16(v_toptexture29,v_conv24)
+                        if v_tobool_not!=0 {
+                            section=13
+                            continue
+                        } else {
+                            let next_v__sink=0u32
+                            v__sink=next_v__sink
+                            section=12
+                            continue
+                        }
+                    } else {
+                        let v_cmp35=flag(v34==v_conv6)
+                        if v_cmp35!=0 {
+                            let v51=read32((g_buttonlist+16u32))
+                            let _=d_S_StartSound(v51,v_cmp)
+                            let v_xor38=(v_i_0^1u32)
+                            let v_arrayidx39=(g_switchlist+v_xor38*4u32)
+                            let v55=read32(v_arrayidx39)
+                            let v_conv40=(v55&65535u32)
+                            let v57=read32(g_sides)
+                            let v58=read16(v_sidenum)
+                            let v_idxprom43=(v58).to_i16().to_i32().to_u32()
+                            let v_midtexture45=((v57+12u32)+v_idxprom43*20u32)
+                            write16(v_midtexture45,v_conv40)
+                            if v_tobool_not!=0 {
+                                section=13
+                                continue
+                            } else {
+                                let next_v__sink=1u32
+                                v__sink=next_v__sink
+                                section=12
+                                continue
+                            }
+                        } else {
+                            let v_cmp52=flag(v34==v_conv11)
+                            if v_cmp52!=0 {
+                                let v65=read32((g_buttonlist+16u32))
+                                let _=d_S_StartSound(v65,v_cmp)
+                                let v_xor55=(v_i_0^1u32)
+                                let v_arrayidx56=(g_switchlist+v_xor55*4u32)
+                                let v69=read32(v_arrayidx56)
+                                let v_conv57=(v69&65535u32)
+                                let v71=read32(g_sides)
+                                let v72=read16(v_sidenum)
+                                let v_idxprom60=(v72).to_i16().to_i32().to_u32()
+                                let v_bottomtexture62=((v71+10u32)+v_idxprom60*20u32)
+                                write16(v_bottomtexture62,v_conv57)
+                                if v_tobool_not!=0 {
+                                    section=13
+                                    continue
+                                } else {
+                                    let next_v__sink=2u32
+                                    v__sink=next_v__sink
+                                    section=12
+                                    continue
+                                }
+                            } else {
+                                let v_inc=(v_i_0+1u32)
+                                let next_v_i_0=v_inc
+                                v_i_0=next_v_i_0
+                                section=4
+                                continue
+                            }
+                        }
+                    }
+                }
+            }
+            12=>{
+                let v80=read32(v_arrayidx19)
+                let _=d_P_StartButton(arg_line,v__sink,v80,35u32)
+                section=13
+                continue
+            }
+            13=>{
+                return 0u32
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}
+
+@overflow(wrap)
+fn d_P_UseSpecialLine(arg_thing:u32,arg_line:u32,arg_side:u32)->u32 needs {Bus,std.Unsafe} {
+    let v24=0u32
+    let v_retval_0=0u32
+    let section=0u32
+    while true {
+        match section {
+            0=>{
+                let v_tobool_not=flag(arg_side==0u32)
+                if v_tobool_not!=0 {
+                    section=2
+                    continue
+                } else {
+                    let v_special=(arg_line+18u32)
+                    let v6=read16(v_special)
+                    let v_cond=flag(v6==124u32)
+                    if v_cond!=0 {
+                        section=2
+                        continue
+                    } else {
+                        let next_v_retval_0=0u32
+                        v_retval_0=next_v_retval_0
+                        section=102
+                        continue
+                    }
+                }
+            }
+            2=>{
+                let v_player=(arg_thing+132u32)
+                let v10=read32(v_player)
+                let v_tobool1_not=flag(v10==0u32)
+                if v_tobool1_not!=0 {
+                    let v_flags=(arg_line+16u32)
+                    let v17=read16(v_flags)
+                    let v18=((v17&32u32)&65535u32)
+                    let v_tobool4_not=flag(v18==0u32)
+                    if v_tobool4_not!=0 {
+                        let v_special7=(arg_line+18u32)
+                        let v22=read16(v_special7)
+                        match v22 {
+                            1=>{
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                section=6
+                                continue
+                            }
+                            32=>{
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                section=6
+                                continue
+                            }
+                            33=>{
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                section=6
+                                continue
+                            }
+                            34=>{
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                let next_v24=v22
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                v24=next_v24
+                                section=6
+                                continue
+                            }
+                            _=>{
+                                let next_v_retval_0=0u32
+                                v_retval_0=next_v_retval_0
+                                section=102
+                                continue
+                            }
+                        }
+                    } else {
+                        let next_v_retval_0=0u32
+                        v_retval_0=next_v_retval_0
+                        section=102
+                        continue
+                    }
+                } else {
+                    let v_special12_phi_trans_insert=(arg_line+18u32)
+                    let v__pre=read16(v_special12_phi_trans_insert)
+                    let next_v24=v__pre
+                    v24=next_v24
+                    section=6
+                    continue
+                }
+            }
+            6=>{
+                match v24 {
+                    1=>{
+                        section=7
+                        continue
+                    }
+                    26=>{
+                        section=7
+                        continue
+                    }
+                    27=>{
+                        section=7
+                        continue
+                    }
+                    28=>{
+                        section=7
+                        continue
+                    }
+                    31=>{
+                        section=7
+                        continue
+                    }
+                    32=>{
+                        section=7
+                        continue
+                    }
+                    33=>{
+                        section=7
+                        continue
+                    }
+                    34=>{
+                        section=7
+                        continue
+                    }
+                    117=>{
+                        section=7
+                        continue
+                    }
+                    118=>{
+                        section=7
+                        continue
+                    }
+                    7=>{
+                        section=8
+                        continue
+                    }
+                    9=>{
+                        section=10
+                        continue
+                    }
+                    11=>{
+                        section=12
+                        continue
+                    }
+                    14=>{
+                        section=13
+                        continue
+                    }
+                    15=>{
+                        section=15
+                        continue
+                    }
+                    18=>{
+                        section=17
+                        continue
+                    }
+                    20=>{
+                        section=19
+                        continue
+                    }
+                    21=>{
+                        section=21
+                        continue
+                    }
+                    23=>{
+                        section=23
+                        continue
+                    }
+                    29=>{
+                        section=25
+                        continue
+                    }
+                    41=>{
+                        section=27
+                        continue
+                    }
+                    71=>{
+                        section=29
+                        continue
+                    }
+                    49=>{
+                        section=31
+                        continue
+                    }
+                    50=>{
+                        section=33
+                        continue
+                    }
+                    51=>{
+                        section=35
+                        continue
+                    }
+                    55=>{
+                        section=36
+                        continue
+                    }
+                    101=>{
+                        section=38
+                        continue
+                    }
+                    102=>{
+                        section=40
+                        continue
+                    }
+                    103=>{
+                        section=42
+                        continue
+                    }
+                    111=>{
+                        section=44
+                        continue
+                    }
+                    112=>{
+                        section=46
+                        continue
+                    }
+                    113=>{
+                        section=48
+                        continue
+                    }
+                    122=>{
+                        section=50
+                        continue
+                    }
+                    127=>{
+                        section=52
+                        continue
+                    }
+                    131=>{
+                        section=54
+                        continue
+                    }
+                    133=>{
+                        section=56
+                        continue
+                    }
+                    135=>{
+                        section=56
+                        continue
+                    }
+                    137=>{
+                        section=56
+                        continue
+                    }
+                    140=>{
+                        section=58
+                        continue
+                    }
+                    42=>{
+                        section=60
+                        continue
+                    }
+                    43=>{
+                        section=62
+                        continue
+                    }
+                    45=>{
+                        section=64
+                        continue
+                    }
+                    60=>{
+                        section=66
+                        continue
+                    }
+                    61=>{
+                        section=68
+                        continue
+                    }
+                    62=>{
+                        section=70
+                        continue
+                    }
+                    63=>{
+                        section=72
+                        continue
+                    }
+                    64=>{
+                        section=74
+                        continue
+                    }
+                    66=>{
+                        section=76
+                        continue
+                    }
+                    67=>{
+                        section=78
+                        continue
+                    }
+                    65=>{
+                        section=80
+                        continue
+                    }
+                    68=>{
+                        section=82
+                        continue
+                    }
+                    69=>{
+                        section=84
+                        continue
+                    }
+                    70=>{
+                        section=86
+                        continue
+                    }
+                    114=>{
+                        section=88
+                        continue
+                    }
+                    115=>{
+                        section=90
+                        continue
+                    }
+                    116=>{
+                        section=92
+                        continue
+                    }
+                    123=>{
+                        section=94
+                        continue
+                    }
+                    132=>{
+                        section=96
+                        continue
+                    }
+                    99=>{
+                        section=98
+                        continue
+                    }
+                    134=>{
+                        section=98
+                        continue
+                    }
+                    136=>{
+                        section=98
+                        continue
+                    }
+                    138=>{
+                        section=100
+                        continue
+                    }
+                    139=>{
+                        section=101
+                        continue
+                    }
+                    _=>{
+                        let next_v_retval_0=1u32
+                        v_retval_0=next_v_retval_0
+                        section=102
+                        continue
+                    }
+                }
+            }
+            7=>{
+                let _=d_EV_VerticalDoor(arg_line,arg_thing)
+                let next_v_retval_0=1u32
+                v_retval_0=next_v_retval_0
+                section=102
+                continue
+            }
+            8=>{
+                let v_call=d_EV_BuildStairs(arg_line,0u32)
+                let v_tobool16_not=flag(v_call==0u32)
+                if v_tobool16_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            10=>{
+                let v_call20=d_EV_DoDonut(arg_line)
+                let v_tobool21_not=flag(v_call20==0u32)
+                if v_tobool21_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            12=>{
+                let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                let _=d_G_ExitLevel()
+                let next_v_retval_0=1u32
+                v_retval_0=next_v_retval_0
+                section=102
+                continue
+            }
+            13=>{
+                let v_call26=d_EV_DoPlat(arg_line,2u32,32u32)
+                let v_tobool27_not=flag(v_call26==0u32)
+                if v_tobool27_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            15=>{
+                let v_call31=d_EV_DoPlat(arg_line,2u32,24u32)
+                let v_tobool32_not=flag(v_call31==0u32)
+                if v_tobool32_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            17=>{
+                let v_call36=d_EV_DoFloor(arg_line,4u32)
+                let v_tobool37_not=flag(v_call36==0u32)
+                if v_tobool37_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            19=>{
+                let v_call41=d_EV_DoPlat(arg_line,3u32,0u32)
+                let v_tobool42_not=flag(v_call41==0u32)
+                if v_tobool42_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            21=>{
+                let v_call46=d_EV_DoPlat(arg_line,1u32,0u32)
+                let v_tobool47_not=flag(v_call46==0u32)
+                if v_tobool47_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            23=>{
+                let v_call51=d_EV_DoFloor(arg_line,1u32)
+                let v_tobool52_not=flag(v_call51==0u32)
+                if v_tobool52_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            25=>{
+                let v_call56=d_EV_DoDoor(arg_line,0u32)
+                let v_tobool57_not=flag(v_call56==0u32)
+                if v_tobool57_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            27=>{
+                let v_call61=d_EV_DoCeiling(arg_line,0u32)
+                let v_tobool62_not=flag(v_call61==0u32)
+                if v_tobool62_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            29=>{
+                let v_call66=d_EV_DoFloor(arg_line,2u32)
+                let v_tobool67_not=flag(v_call66==0u32)
+                if v_tobool67_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            31=>{
+                let v_call71=d_EV_DoCeiling(arg_line,3u32)
+                let v_tobool72_not=flag(v_call71==0u32)
+                if v_tobool72_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            33=>{
+                let v_call76=d_EV_DoDoor(arg_line,2u32)
+                let v_tobool77_not=flag(v_call76==0u32)
+                if v_tobool77_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            35=>{
+                let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                let _=d_G_SecretExitLevel()
+                let next_v_retval_0=1u32
+                v_retval_0=next_v_retval_0
+                section=102
+                continue
+            }
+            36=>{
+                let v_call82=d_EV_DoFloor(arg_line,9u32)
+                let v_tobool83_not=flag(v_call82==0u32)
+                if v_tobool83_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            38=>{
+                let v_call87=d_EV_DoFloor(arg_line,3u32)
+                let v_tobool88_not=flag(v_call87==0u32)
+                if v_tobool88_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            40=>{
+                let v_call92=d_EV_DoFloor(arg_line,0u32)
+                let v_tobool93_not=flag(v_call92==0u32)
+                if v_tobool93_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            42=>{
+                let v_call97=d_EV_DoDoor(arg_line,3u32)
+                let v_tobool98_not=flag(v_call97==0u32)
+                if v_tobool98_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            44=>{
+                let v_call102=d_EV_DoDoor(arg_line,5u32)
+                let v_tobool103_not=flag(v_call102==0u32)
+                if v_tobool103_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            46=>{
+                let v_call107=d_EV_DoDoor(arg_line,6u32)
+                let v_tobool108_not=flag(v_call107==0u32)
+                if v_tobool108_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            48=>{
+                let v_call112=d_EV_DoDoor(arg_line,7u32)
+                let v_tobool113_not=flag(v_call112==0u32)
+                if v_tobool113_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            50=>{
+                let v_call117=d_EV_DoPlat(arg_line,4u32,0u32)
+                let v_tobool118_not=flag(v_call117==0u32)
+                if v_tobool118_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            52=>{
+                let v_call122=d_EV_BuildStairs(arg_line,1u32)
+                let v_tobool123_not=flag(v_call122==0u32)
+                if v_tobool123_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            54=>{
+                let v_call127=d_EV_DoFloor(arg_line,10u32)
+                let v_tobool128_not=flag(v_call127==0u32)
+                if v_tobool128_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            56=>{
+                let v_call132=d_EV_DoLockedDoor(arg_line,6u32,arg_thing)
+                let v_tobool133_not=flag(v_call132==0u32)
+                if v_tobool133_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            58=>{
+                let v_call137=d_EV_DoFloor(arg_line,12u32)
+                let v_tobool138_not=flag(v_call137==0u32)
+                if v_tobool138_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,0u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            60=>{
+                let v_call142=d_EV_DoDoor(arg_line,2u32)
+                let v_tobool143_not=flag(v_call142==0u32)
+                if v_tobool143_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            62=>{
+                let v_call147=d_EV_DoCeiling(arg_line,0u32)
+                let v_tobool148_not=flag(v_call147==0u32)
+                if v_tobool148_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            64=>{
+                let v_call152=d_EV_DoFloor(arg_line,0u32)
+                let v_tobool153_not=flag(v_call152==0u32)
+                if v_tobool153_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            66=>{
+                let v_call157=d_EV_DoFloor(arg_line,1u32)
+                let v_tobool158_not=flag(v_call157==0u32)
+                if v_tobool158_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            68=>{
+                let v_call162=d_EV_DoDoor(arg_line,3u32)
+                let v_tobool163_not=flag(v_call162==0u32)
+                if v_tobool163_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            70=>{
+                let v_call167=d_EV_DoPlat(arg_line,1u32,1u32)
+                let v_tobool168_not=flag(v_call167==0u32)
+                if v_tobool168_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            72=>{
+                let v_call172=d_EV_DoDoor(arg_line,0u32)
+                let v_tobool173_not=flag(v_call172==0u32)
+                if v_tobool173_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            74=>{
+                let v_call177=d_EV_DoFloor(arg_line,3u32)
+                let v_tobool178_not=flag(v_call177==0u32)
+                if v_tobool178_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            76=>{
+                let v_call182=d_EV_DoPlat(arg_line,2u32,24u32)
+                let v_tobool183_not=flag(v_call182==0u32)
+                if v_tobool183_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            78=>{
+                let v_call187=d_EV_DoPlat(arg_line,2u32,32u32)
+                let v_tobool188_not=flag(v_call187==0u32)
+                if v_tobool188_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            80=>{
+                let v_call192=d_EV_DoFloor(arg_line,9u32)
+                let v_tobool193_not=flag(v_call192==0u32)
+                if v_tobool193_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            82=>{
+                let v_call197=d_EV_DoPlat(arg_line,3u32,0u32)
+                let v_tobool198_not=flag(v_call197==0u32)
+                if v_tobool198_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            84=>{
+                let v_call202=d_EV_DoFloor(arg_line,4u32)
+                let v_tobool203_not=flag(v_call202==0u32)
+                if v_tobool203_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            86=>{
+                let v_call207=d_EV_DoFloor(arg_line,2u32)
+                let v_tobool208_not=flag(v_call207==0u32)
+                if v_tobool208_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            88=>{
+                let v_call212=d_EV_DoDoor(arg_line,5u32)
+                let v_tobool213_not=flag(v_call212==0u32)
+                if v_tobool213_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            90=>{
+                let v_call217=d_EV_DoDoor(arg_line,6u32)
+                let v_tobool218_not=flag(v_call217==0u32)
+                if v_tobool218_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            92=>{
+                let v_call222=d_EV_DoDoor(arg_line,7u32)
+                let v_tobool223_not=flag(v_call222==0u32)
+                if v_tobool223_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            94=>{
+                let v_call227=d_EV_DoPlat(arg_line,4u32,0u32)
+                let v_tobool228_not=flag(v_call227==0u32)
+                if v_tobool228_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            96=>{
+                let v_call232=d_EV_DoFloor(arg_line,10u32)
+                let v_tobool233_not=flag(v_call232==0u32)
+                if v_tobool233_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            98=>{
+                let v_call237=d_EV_DoLockedDoor(arg_line,6u32,arg_thing)
+                let v_tobool238_not=flag(v_call237==0u32)
+                if v_tobool238_not!=0 {
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                } else {
+                    let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                    let next_v_retval_0=1u32
+                    v_retval_0=next_v_retval_0
+                    section=102
+                    continue
+                }
+            }
+            100=>{
+                let _=d_EV_LightTurnOn(arg_line,255u32)
+                let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                let next_v_retval_0=1u32
+                v_retval_0=next_v_retval_0
+                section=102
+                continue
+            }
+            101=>{
+                let _=d_EV_LightTurnOn(arg_line,35u32)
+                let _=d_P_ChangeSwitchTexture(arg_line,1u32)
+                let next_v_retval_0=1u32
+                v_retval_0=next_v_retval_0
+                section=102
+                continue
+            }
+            102=>{
+                return v_retval_0
+            }
+            _=>{return 0u32}
+        }
+    }
+    0u32
+}

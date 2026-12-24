@@ -1,0 +1,93 @@
+namespace machine
+
+// A shader is a set of functions and expressions constructed once at startup.
+// Only this backend knows the desktop GL syntax. Program inputs, local names,
+// and built-in operators are separate from the Blood material functions.
+struct Shader { text:str="#version 120\n" }
+struct Term { value:str }
+
+fn symbol(name:str)->Term { Term{value:name.clone()} }
+fn lit(v:f64)->Term { Term{value:"$v"} }
+fn component(v:Term, lanes:str)->Term {Term{value:"${v.value}.$lanes"}}
+fn negative(v:Term)->Term {Term{value:"(-${v.value})"}}
+fn choose_value(t:Term,a:Term,b:Term)->Term {
+    Term{value:"(${t.value} ? ${a.value} : ${b.value})"}
+}
+fn interface_var(mut g:Shader,qualifier:str,kind:str,name:str)->Term {
+    g.text.push("$qualifier $kind $name;\n")
+    symbol(name)
+}
+fn variable(mut g:Shader,kind:str,name:str,x:Term)->Term {
+    g.text.push("$kind $name = ${x.value};\n")
+    symbol(name)
+}
+fn assign(mut g:Shader,dest:Term,x:Term) {
+    g.text.push("${dest.value} = ${x.value};\n")
+}
+struct Argument { kind:str, name:str }
+fn argument(kind:str,name:str)->Argument {
+    Argument{kind:kind.clone(),name:name.clone()}
+}
+fn shader_fn(mut g:Shader,kind:str,name:str,parameters:[Argument]) {
+    g.text.push("$kind $name(")
+    for i in 0..parameters.len() {
+        if i>0 {g.text.push(", ")}
+        g.text.push("${parameters[i].kind} ${parameters[i].name}")
+    }
+    g.text.push(") {\n")
+}
+fn yield_value(mut g:Shader,x:Term) {
+    g.text.push("return ${x.value};\n")
+}
+fn when_pixel(mut g:Shader,t:Term) {g.text.push("if (${t.value}) {\n")}
+fn samples(mut g:Shader,n:u64)->Term {
+    g.text.push("for(int index=0; index<$n; index++){\n")
+    symbol("index")
+}
+fn close_scope(mut g:Shader) {g.text.push("}\n")}
+fn plus(a:Term,b:Term)->Term {Term{value:"(${a.value} + ${b.value})"}}
+fn minus(a:Term,b:Term)->Term {Term{value:"(${a.value} - ${b.value})"}}
+fn times(a:Term,b:Term)->Term {Term{value:"(${a.value} * ${b.value})"}}
+fn ratio(a:Term,b:Term)->Term {Term{value:"(${a.value} / ${b.value})"}}
+fn higher(a:Term,b:Term)->Term {Term{value:"(${a.value} > ${b.value})"}}
+fn lower(a:Term,b:Term)->Term {Term{value:"(${a.value} < ${b.value})"}}
+fn same(a:Term,b:Term)->Term {Term{value:"(${a.value} == ${b.value})"}}
+fn either(a:Term,b:Term)->Term {Term{value:"(${a.value} || ${b.value})"}}
+fn both(a:Term,b:Term)->Term {Term{value:"(${a.value} && ${b.value})"}}
+fn fx_abs(a:Term)->Term {Term{value:"abs(${a.value})"}}
+fn fx_clamp(a:Term,b:Term,c:Term)->Term {Term{value:"clamp(${a.value},${b.value},${c.value})"}}
+fn fx_cos(a:Term)->Term {Term{value:"cos(${a.value})"}}
+fn fx_depth(a:Term)->Term {Term{value:"depth(${a.value})"}}
+fn fx_dot(a:Term,b:Term)->Term {Term{value:"dot(${a.value},${b.value})"}}
+fn fx_exp(a:Term)->Term {Term{value:"exp(${a.value})"}}
+fn fx_float(a:Term)->Term {Term{value:"float(${a.value})"}}
+fn fx_floor(a:Term)->Term {Term{value:"floor(${a.value})"}}
+fn fx_fract(a:Term)->Term {Term{value:"fract(${a.value})"}}
+fn fx_fwidth(a:Term)->Term {Term{value:"fwidth(${a.value})"}}
+fn fx_hash(a:Term)->Term {Term{value:"hash(${a.value})"}}
+fn fx_length(a:Term)->Term {Term{value:"length(${a.value})"}}
+fn fx_lum(a:Term)->Term {Term{value:"lum(${a.value})"}}
+fn fx_mat2(a:Term,b:Term,c:Term,d:Term)->Term {Term{value:"mat2(${a.value},${b.value},${c.value},${d.value})"}}
+fn fx_max(a:Term,b:Term)->Term {Term{value:"max(${a.value},${b.value})"}}
+fn fx_min(a:Term,b:Term)->Term {Term{value:"min(${a.value},${b.value})"}}
+fn fx_mix(a:Term,b:Term,c:Term)->Term {Term{value:"mix(${a.value},${b.value},${c.value})"}}
+fn fx_mod(a:Term,b:Term)->Term {Term{value:"mod(${a.value},${b.value})"}}
+fn fx_noise(a:Term)->Term {Term{value:"noise(${a.value})"}}
+fn fx_normalize(a:Term)->Term {Term{value:"normalize(${a.value})"}}
+fn fx_palette(a:Term)->Term {Term{value:"palette(${a.value})"}}
+fn fx_pow(a:Term,b:Term)->Term {Term{value:"pow(${a.value},${b.value})"}}
+fn fx_reflect(a:Term,b:Term)->Term {Term{value:"reflect(${a.value},${b.value})"}}
+fn fx_sampleTube(a:Term)->Term {Term{value:"sampleTube(${a.value})"}}
+fn fx_sign(a:Term)->Term {Term{value:"sign(${a.value})"}}
+fn fx_sin(a:Term)->Term {Term{value:"sin(${a.value})"}}
+fn fx_smoothstep(a:Term,b:Term,c:Term)->Term {Term{value:"smoothstep(${a.value},${b.value},${c.value})"}}
+fn fx_spec(a:Term,b:Term,c:Term)->Term {Term{value:"spec(${a.value},${b.value},${c.value})"}}
+fn fx_sqrt(a:Term)->Term {Term{value:"sqrt(${a.value})"}}
+fn fx_texture_bias(a:Term,b:Term,c:Term)->Term {Term{value:"texture2D(${a.value},${b.value},${c.value})"}}
+fn fx_texture2D(a:Term,b:Term)->Term {Term{value:"texture2D(${a.value},${b.value})"}}
+fn fx_toHall(a:Term)->Term {Term{value:"toHall(${a.value})"}}
+fn fx_vec2_1(a:Term)->Term {Term{value:"vec2(${a.value})"}}
+fn fx_vec2_2(a:Term,b:Term)->Term {Term{value:"vec2(${a.value},${b.value})"}}
+fn fx_vec3_1(a:Term)->Term {Term{value:"vec3(${a.value})"}}
+fn fx_vec3_3(a:Term,b:Term,c:Term)->Term {Term{value:"vec3(${a.value},${b.value},${c.value})"}}
+fn fx_vec4_2(a:Term,b:Term)->Term {Term{value:"vec4(${a.value},${b.value})"}}

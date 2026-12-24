@@ -1,0 +1,1 @@
+Package {name:"arcade", ffi: Ffi {symbols:["rv_trap"]}}

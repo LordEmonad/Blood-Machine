@@ -1,0 +1,145 @@
+namespace machine
+@repr(C) @derive(Copy)
+struct Rect { x:i32=0, y:i32=0, w:i32=0, h:i32=0 }
+@repr(C) @derive(Copy)
+struct Msg { window:u64=0, code:u32=0, pad:u32=0, wp:u64=0, lp:u64=0, time:u32=0, x:i32=0, y:i32=0, priv0:u32=0 }
+@repr(C) @derive(Copy)
+struct PF { size:u16=40, version:u16=1, flags:u32=37, mode:u8=0, colors:u8=32, red:u16=0, green:u16=0, blue:u16=0, alpha:u16=8, accum:u32=0, aa:u8=0, depth:u8=24, stencil:u8=8, aux:u8=0, layer:u32=0, l:u32=0, v:u32=0, d:u32=0 }
+extern service Native {
+    fn film_file(name:std.ffi.CStr,access:u32,share:u32,security:u64,create:u32,flags:u32,template:u64)->u64 = "CreateFileA"
+    fn film_write(file:u64,@ptr buffer:[u8],length:u32,@ptr mut count:[u32],overlap:u64)->i32 = "WriteFile"
+    fn film_close(handle:u64)->i32 = "CloseHandle"
+    fn audio_open(@ptr mut handle:[u64],id:u32,@ptr format:[u8],callback:u64,instance:u64,flags:u32)->u32 = "waveOutOpen"
+    fn prepare(dev:u64,header:u64,bytes:u32)->u32 = "waveOutPrepareHeader"
+    fn unprepare(dev:u64,header:u64,bytes:u32)->u32 = "waveOutUnprepareHeader"
+    fn enqueue(dev:u64,header:u64,bytes:u32)->u32 = "waveOutWrite"
+    fn audio_reset(dev:u64)->u32 = "waveOutReset"
+    fn audio_close(dev:u64)->u32 = "waveOutClose"
+    fn allocate(flags:u32,size:u64)->u64 = "GlobalAlloc"
+    fn release_pool(p:u64)->u64 = "GlobalFree"
+    fn copy_header(p:u64,@ptr src:[u64],n:u64) = "RtlMoveMemory"
+    fn copy_samples(p:u64,@ptr src:[u8],n:u64) = "RtlMoveMemory"
+    fn window(ex:u32, cl:std.ffi.CStr, name:std.ffi.CStr, style:u32, x:i32, y:i32, w:i32, h:i32, parent:u64, menu:u64, instance:u64, param:u64) -> u64 = "CreateWindowExA"
+    fn show(hwnd:u64,n:i32) -> i32 = "ShowWindow"
+    fn destroy(hwnd:u64) -> i32 = "DestroyWindow"
+    fn alive(hwnd:u64) -> i32 = "IsWindow"
+    fn rect(hwnd:u64,mut r:Rect) -> i32 = "GetClientRect"
+    fn dc(hwnd:u64) -> u64 = "GetDC"
+    fn release(hwnd:u64,dc:u64) -> i32 = "ReleaseDC"
+    fn choose(dc:u64, p:PF) -> i32 = "ChoosePixelFormat"
+    fn format(dc:u64, n:i32, p:PF) -> i32 = "SetPixelFormat"
+    fn context(dc:u64) -> u64 = "wglCreateContext"
+    fn current(dc:u64,ctx:u64) -> i32 = "wglMakeCurrent"
+    fn destroy_context(ctx:u64) -> i32 = "wglDeleteContext"
+    fn proc(name:std.ffi.CStr) -> u64 = "wglGetProcAddress"
+    fn swap(dc:u64) -> i32 = "SwapBuffers"
+    fn console_list(@ptr mut ids:[u32],n:u32) -> u32 = "GetConsoleProcessList"
+    fn detach() -> i32 = "FreeConsole"
+    fn alert(h:u64,msg:std.ffi.CStr,title:std.ffi.CStr,flags:u32) -> i32 = "MessageBoxA"
+    fn sleep(ms:u32) = "Sleep"
+    fn tick() -> u64 = "GetTickCount64"
+    fn post(hwnd:u64,code:u32,wp:u64,lp:u64)->i32 = "PostMessageA"
+    fn poll(mut m:Msg,h:u64,min:u32,max:u32,flags:u32) -> i32 = "PeekMessageA"
+    fn dispatch(m:Msg) -> i64 = "DispatchMessageA"
+    fn translate(m:Msg) -> i32 = "TranslateMessage"
+    fn depth(code:u32) = "glDepthFunc"
+    fn tex(target:u32,level:i32,k:i32,w:i32,h:i32,border:i32,fmt:u32,dtype:u32,@ptr buf:[u8]) = "glTexImage2D"
+    fn clear(mask:u32) = "glClear"
+    fn color(r:f32,g:f32,b:f32,a:f32) = "glClearColor"
+    fn get(e:u32) -> std.ffi.CStr = "glGetString"
+    fn addr(mod0:u64,s:std.ffi.CStr) -> u64 = "GetProcAddress"
+    fn instance(name:u64) -> u64 = "GetModuleHandleA"
+    fn cursor(h:u64,n:u64) -> u64 = "LoadCursorA"
+    fn register(cl:WinClass) -> u16 = "RegisterClassA"
+    fn mouse(mut pt:Point) -> i32 = "GetCursorPos"
+    fn local_mouse(h:u64,mut pt:Point) -> i32 = "ScreenToClient"
+    fn metric(i:i32) -> i32 = "GetSystemMetrics"
+    fn foreground() -> u64 = "GetForegroundWindow"
+    fn key_down(vk:i32) -> i16 = "GetAsyncKeyState"
+    fn freq(@ptr mut out:[i64]) -> i32 = "QueryPerformanceFrequency"
+    fn counter(@ptr mut out:[i64]) -> i32 = "QueryPerformanceCounter"
+    fn error() -> u32 = "glGetError"
+    fn begin(kind:u32) = "glBegin"
+    fn end() = "glEnd"
+    fn normal(x:f64,y:f64,z:f64) = "glNormal3d"
+    fn v(x:f64,y:f64,z:f64) = "glVertex3d"
+    fn uv(u:f64,v:f64) = "glTexCoord2d"
+    fn tint(r:f64,g:f64,b:f64,a:f64) = "glColor4d"
+    fn viewport(x:i32,y:i32,w:i32,h:i32) = "glViewport"
+    fn enable(k:u32) = "glEnable"
+    fn disable(k:u32) = "glDisable"
+    fn blend(a:u32,b:u32) = "glBlendFunc"
+    fn matrix(k:u32) = "glMatrixMode"
+    fn identity() = "glLoadIdentity"
+    fn push() = "glPushMatrix"
+    fn pop() = "glPopMatrix"
+    fn shift(x:f64,y:f64,z:f64) = "glTranslated"
+    fn spin(a:f64,x:f64,y:f64,z:f64) = "glRotated"
+    fn scale(x:f64,y:f64,z:f64) = "glScaled"
+    fn ortho(l:f64,r:f64,b:f64,t:f64,n:f64,f:f64) = "glOrtho"
+    fn lens(l:f64,r:f64,b:f64,t:f64,n:f64,f:f64) = "glFrustum"
+    fn new_list(id:u32,mode:u32) = "glNewList"
+    fn end_list() = "glEndList"
+    fn list(id:u32) = "glCallList"
+    fn create_font(h:i32,w:i32,es:i32,ori:i32,weight:i32,i:u32,u:u32,s:u32,cs:u32,prec:u32,clip:u32,q:u32,pitch:u32,name:std.ffi.CStr) -> u64 = "CreateFontA"
+    fn select(dc:u64,obj:u64) -> u64 = "SelectObject"
+    fn delete(obj:u64) -> i32 = "DeleteObject"
+    fn outlines(dc:u64,start:u32,count:u32,base:u32,tol:f32,extrude:f32,style:i32,@ptr mut meta:[f32]) -> i32 = "wglUseFontOutlinesA"
+    fn read(x:i32,y:i32,w:i32,h:i32,format:u32,kind:u32,@ptr mut dest:[u8]) = "glReadPixels"
+    fn bind(target:u32,tex:u32) = "glBindTexture"
+    fn copy_tex(target:u32,level:i32,internal:u32,x:i32,y:i32,w:i32,h:i32,border:i32) = "glCopyTexImage2D"
+    fn update_tex(target:u32,level:i32,xoff:i32,yoff:i32,x:i32,y:i32,w:i32,h:i32) = "glCopyTexSubImage2D"
+    fn param(target:u32,name:u32,val:i32) = "glTexParameteri"
+    @indirect fn shader(fp:u64,stage:u32) -> u32
+    @indirect fn setsrc(fp:u64,id:u32,n:i32,@ptr strings:[u64],len:u64)
+    @indirect fn apply(fp:u64,id:u32)
+    @indirect fn create(fp:u64) -> u32
+    @indirect fn attach(fp:u64,p:u32,id:u32)
+    @indirect fn query(fp:u64,id:u32,k:u32,@ptr mut result:[i32])
+    @indirect fn log(fp:u64,id:u32,n:i32,len:u64,@ptr mut buf:[u8])
+    @indirect fn loc(fp:u64,id:u32,name:std.ffi.CStr) -> i32
+    @indirect fn uniform(fp:u64,loc:i32,a:f32,b:f32,c:f32,d:f32)
+    @indirect fn one(fp:u64,loc:i32,val:i32)
+    @indirect fn interval(fp:u64,val:i32) -> i32
+}
+@repr(C) @derive(Copy)
+struct Point { x:i32=0,y:i32=0 }
+@repr(C) @derive(Copy)
+struct WinClass {
+    style:u32=43, pad:u32=0, callback:u64,
+    extra:u64=0, instance:u64, icon:u64=0, cursor:u64, background:u64=0,
+    menu:u64=0, name:u64,
+}
+
+fn open_window(w:i32,h:i32) -> u64 needs { Native } {
+    let instance=Native.instance(0)
+    let name=c"BloodMachineWindow1"
+    let cl=WinClass { callback:Native.addr(Native.instance(c"user32.dll".as_ptr()),c"DefWindowProcA"), instance, cursor:Native.cursor(0,32512),name:name.as_ptr() }
+    if Native.register(cl)==0 { return 0 }
+    let x=(Native.metric(0)-w)/2
+    let y=(Native.metric(1)-h)/2
+    Native.window(0,name,c"Blood Machine   /   Mk. 06",0x06cf0000,x,y,w,h,0,0,instance,0)
+}
+
+fn font(dc:u64, face:std.ffi.CStr,weight:i32,base:u32) -> i32 needs { Native } {
+    let f=Native.create_font(-100,0,0,0,weight,0,0,0,0,4,0,4,0,face)
+    let old=Native.select(dc,f)
+    let widths=[0.0f32; 576]
+    let rc=Native.outlines(dc,32,96,base+32,0.002f32,0.0f32,1,mut widths)
+    let _=Native.select(dc,old)
+    let _=Native.delete(f)
+    rc
+}
+
+fn capture(w:i32,h:i32,path:str) needs {Native,std.sys.Fs} fails {std.sys.IoError} {
+    let pixels:Vec<u8>=[]
+    pixels.resize_u8(18+w.to_u64()*h.to_u64()*4,0)
+    pixels[2]=2
+    pixels[12]=(w%256).to_u8()
+    pixels[13]=(w/256).to_u8()
+    pixels[14]=(h%256).to_u8()
+    pixels[15]=(h/256).to_u8()
+    pixels[16]=32
+    Native.read(0,0,w,h,0x80e1,0x1401,mut pixels[18..])
+    std.sys.Fs.write(path,pixels)?
+}

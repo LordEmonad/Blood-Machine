@@ -1,0 +1,53 @@
+namespace machine
+
+// Use the opening to boot DOOM, one bounded CPU slice per display frame.
+// Stop at the first presented image so the player never loses control.
+fn warm_cartridge(mut s:State) {
+    if s.cart==12 && s.running && s.big.frames==0 && s.big.fault==0 {rv_tick(mut s,false)}
+}
+
+// Fixed-step capture of the real renderer. The Windows executable has no
+// video codec dependency. The optional DOOM shot uses ordinary player input.
+fn record_intro(mut gpu:GPU,title:Credits,mut s:State,game:bool)
+    needs {Native,std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError} {
+    if !std.sys.Fs.exists(".work")? {std.sys.Fs.create_dir(".work")?}
+    let dir=if game {".work/intro-doom"}else{".work/intro"}
+    if !std.sys.Fs.exists(dir)? {std.sys.Fs.create_dir(dir)?}
+    let _=viewport(mut s,1920,1080)
+    load_cart(mut s,7)
+    goto_view(mut s,1)
+    if game {
+        load_doom(mut s.big,false)?
+        load_cart(mut s,12)
+        if s.cart!=12 {std.sys.Stdio.write_out("Missing the DOOM cartridge or test range\n")?;return}
+    }
+    s.cam=s.dest
+    let total=if game {624u64}else{432u64}
+    let mix=Mixer{}
+    read_bank(mut mix)
+    cue(mut mix,0,200,65536)
+    let samples:Vec<u8>=[]
+    let block=[0u8;3200]
+    for i in 0..total {
+        if i<384 {
+            warm_cartridge(mut s)
+            opening(mut gpu,s,title,1920,1080,i.to_f64()/60.0,false)
+        }else{
+            if game {
+                s.held[87]=i>393 && i<450
+                s.held[70]=(i>=429 && i<482) || (i>=544 && i<582)
+                s.held[68]=i>=471 && i<502
+                s.held[65]=i>=519 && i<552
+            }
+            animate(mut s,1.0/60.0)
+            draw(mut gpu,1920,1080,s.cpu,s.cam,s.pose,s.big,s.cart)
+        }
+        scene_audio(mut mix,mut s,i<384)
+        mix_audio(mut mix,s.big.wad,mut block,800)
+        samples.push_bytes(block)
+        capture(1920,1080,"$dir/shot$i.tga")?
+    }
+    std.sys.Fs.write("$dir/sound.pcm",samples)?
+    let err=Native.error()
+    std.sys.Stdio.write_out("Opening / $total frames / GL $err / fault ${s.big.fault}\n")?
+}
